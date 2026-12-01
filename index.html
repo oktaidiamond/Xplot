@@ -444,6 +444,8 @@ input, textarea, [contenteditable="true"], .embed.editing {
 .shape-bar { padding-left: 12px; }
 .shape-bar-name { font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em; color: var(--chrome-text-soft); }
 .shape-val-input { position: fixed; z-index: 70; height: 26px; box-sizing: border-box; padding: 0 8px; font-family: var(--mono); font-size: 12px; text-align: center; color: var(--chrome-text); background: var(--chrome-bg); border: 1px solid var(--accent); border-radius: 5px; outline: none; box-shadow: var(--shadow); }
+.dz-inplace .dcg-expression-top-bar { cursor: grab; }
+.dz-inplace.dz-moving, .dz-inplace.dz-moving * { cursor: grabbing !important; }
 .bar-divider { flex: none; width: 1px; height: 20px; background: var(--chrome-line-strong); margin: 0 6px; }
 .layer-name-display.has-icon { display: flex; align-items: center; gap: 8px; }
 .layer-kind-icon svg { width: 14px; height: 14px; display: block; }
@@ -4530,6 +4532,37 @@ function dzBuildPanel(d) {
   Object.assign(d, { back, panel });
 }
 
+function dzAttachHeaderDrag(d, host) {
+  let drag = null;
+  host.addEventListener('pointerdown', (e) => {
+    if (d.closing || d.mode !== 'inplace' || e.button !== 0 || !d.ready) return;
+    const t = e.target;
+    const bar = t.closest && t.closest('.dcg-expression-top-bar');
+    if (!bar || t.closest('[role="button"], button, input, textarea')) return;
+    if (bar.getBoundingClientRect().top - host.getBoundingClientRect().top > 4) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!d.moveStart) d.moveStart = { x: d.s.x, y: d.s.y };
+    drag = { px: e.clientX, py: e.clientY, sx: d.s.x, sy: d.s.y };
+    try { host.setPointerCapture(e.pointerId); } catch (_) {}
+    host.classList.add('dz-moving');
+  }, true);
+  host.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    d.s.x = drag.sx + (e.clientX - drag.px) / state.view.scale;
+    d.s.y = drag.sy + (e.clientY - drag.py) / state.view.scale;
+    render();
+  });
+  const end = (e) => {
+    if (!drag) return;
+    drag = null;
+    host.classList.remove('dz-moving');
+    try { host.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  host.addEventListener('pointerup', end);
+  host.addEventListener('pointercancel', end);
+}
+
 function dzBuildBar(d) {
   const bar = document.createElement('div');
   bar.className = 'dz-floatbar';
@@ -4694,6 +4727,7 @@ function dzOpenInPlace(d) {
   host.className = 'dz-inplace desmos-host hidden';
   document.body.appendChild(host);
   d.host = host;
+  dzAttachHeaderDrag(d, host);
   dzBuildBar(d);
   const bar = d.bar;
   dzFitInPlace(d);
@@ -4857,6 +4891,7 @@ function dzFinish(d, result) {
   }
   s._dzHidden = false;
   const settingsChanged = d.live !== !!s.desmos.live;
+  const moved = !!d.moveStart && (d.moveStart.x !== s.x || d.moveStart.y !== s.y);
   if (!result.unchanged && !d.isNew && s.desmos.state && dzStateKey(result.state) === dzStateKey(s.desmos.state) && dzSameBounds(result.bounds, s.desmos.bounds)) result.unchanged = true;
   if (!result.unchanged) {
     if (result.src) { s.src = result.src; delete s._img; }
@@ -4869,6 +4904,7 @@ function dzFinish(d, result) {
   render();
   if (!result.unchanged) pushHistory(d.isNew ? 'Add Desmos graph' : 'Edit Desmos graph');
   else if (settingsChanged && s.desmos.state) pushHistory('Graph settings');
+  else if (moved) pushHistory('Move Desmos graph');
 }
 
 document.addEventListener('keydown', (e) => {
