@@ -286,7 +286,7 @@ body { font-family: system-ui, -apple-system, sans-serif; }
   </div>
 </div>
 
-<style>
+<style id="appStyle">
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@500&display=swap');
 
 :root {
@@ -640,8 +640,10 @@ html, body { overscroll-behavior: none; }
 .embed.text-embed.selected { pointer-events: auto !important; cursor: move !important; }
 .embed.text-embed { border-width: 0 !important; padding: 0.12em 0.2em; min-height: 1.54em; overflow-wrap: break-word; }
 .embed.text-embed.selected, .embed.text-embed.editing { border-width: 0 !important; }
-.embed.text-embed:hover { outline: 1px dashed var(--accent); }
-.embed.text-embed.selected, .embed.text-embed.editing, .embed.text-embed.editing:focus { outline: 1px solid var(--accent); }
+.embed.text-embed::after { content: ''; position: absolute; left: 0; top: 0; width: calc(100% * var(--k, 1)); height: calc(100% * var(--k, 1)); transform: scale(var(--ek, 1)); transform-origin: 0 0; box-sizing: border-box; border: 1px dashed transparent; pointer-events: none; }
+.embed.text-embed:hover::after { border-color: var(--accent); }
+.embed.text-embed.selected::after, .embed.text-embed.editing::after { border-style: solid; border-color: var(--accent); }
+.embed.text-embed.selected, .embed.text-embed.editing, .embed.text-embed.editing:focus { outline: none; }
 .embed.text-embed :is(b, strong, i, em, u), .embed.text-embed.editing span { line-height: 0; }
 .embed.text-embed .katex-display, .embed.text-embed .katex-display > .katex { text-align: left !important; }
 .embed.editing { border: 1px solid var(--accent) !important; pointer-events: auto !important; cursor: text !important; min-width: 8px; }
@@ -875,10 +877,6 @@ function textToHTML(text, display) {
 
 function plainText(text) { return (text || '').replace(STYLE_MARK_RE, ''); }
 
-function textFontPx(size, scale) {
-  const raw = size * scale;
-  return raw >= 6 ? Math.round(raw) : raw;
-}
 
 const state = {
   tool: 'pen',
@@ -975,7 +973,10 @@ function isObjectLayer(l) {
 
 function drawTarget() {
   const a = activeLayer();
-  if (!a || !a.obj) return a;
+  if (!a || !a.obj) {
+    if (a && !a.visible) { a.visible = true; renderLayerList(); render(); }
+    return a;
+  }
   const i = state.layers.indexOf(a);
   let t = null;
   for (let j = i + 1; j < state.layers.length; j++) if (!state.layers[j].obj) { t = state.layers[j]; break; }
@@ -984,6 +985,7 @@ function drawTarget() {
     t._auto = true;
     state.layers.splice(i + 1, 0, t);
   }
+  t.visible = true;
   state.activeLayerId = t.id;
   renderLayerList();
   return t;
@@ -2067,9 +2069,17 @@ function strokeBounds(s) {
   // Image strokes carry their own bbox directly.
   if (s.kind === 'image') {
     if (!s.rot) return { x: s.x, y: s.y, w: s.w, h: s.h };
-    const a = s.rot * Math.PI / 180, ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a));
-    const bw = s.w * ca + s.h * sa, bh = s.w * sa + s.h * ca;
-    return { x: s.x + s.w / 2 - bw / 2, y: s.y + s.h / 2 - bh / 2, w: bw, h: bh };
+    const a = s.rot * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const lx of [-s.w / 2, s.w / 2]) for (const ly of [-s.h / 2, s.h / 2]) {
+      const px = cx + lx * ca - ly * sa, py = cy + lx * sa + ly * ca;
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (py < y0) y0 = py;
+      if (py > y1) y1 = py;
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of s.points) {
@@ -2185,7 +2195,7 @@ function imageHit(s, wp) {
     const rx = dx * c - dy * n, ry = dx * n + dy * c;
     dx = rx; dy = ry;
   }
-  return Math.abs(dx) <= s.w / 2 && Math.abs(dy) <= s.h / 2;
+  return dx >= -s.w / 2 && dx <= s.w / 2 && Math.abs(dy) <= s.h / 2;
 }
 
 function imageAtPoint(wp) {
@@ -2226,10 +2236,8 @@ function drawImageHover() {
   const cx = hb.x + hb.w / 2, cy = hb.y + hb.h / 2;
   const rot = (img.rot || 0) * Math.PI / 180;
   const cos = Math.cos(rot), sin = Math.sin(rot);
-  const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
-    const dx = sx * hb.w / 2, dy = sy * hb.h / 2;
-    return worldToScreen(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
-  });
+  const xl = -hb.w / 2, xr = hb.w / 2, hh = hb.h / 2;
+  const pts = [[xl, -hh], [xr, -hh], [xr, hh], [xl, hh]].map(([dx, dy]) => worldToScreen(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos));
   ctx.save();
   ctx.strokeStyle = '#6b8cce';
   ctx.lineWidth = 1;
@@ -2881,12 +2889,9 @@ function fitTextEmbedToContent(em) {
   const el = em.el;
   const size = em.data.size;
   const oldW = em.w, oldH = em.h;
-  let fpx = textFontPx(size, state.view.scale);
-  if (fpx < 8) fpx = 16;
-  const ls = fpx / size;
   const prev = { t: el.style.transform, w: el.style.width, h: el.style.height, f: el.style.fontSize };
   el.style.transform = 'none';
-  el.style.fontSize = fpx + 'px';
+  el.style.fontSize = size + 'px';
   if (em.data.autoW) {
     el.style.height = 'auto';
     el.style.width = 'max-content';
@@ -2907,13 +2912,13 @@ function fitTextEmbedToContent(em) {
         if (em._newEdit) em.data.maxW = room;
       }
     }
-    em.w = Math.min(maxW, Math.max(size * 1.5, natPx * 1.02 / ls + size * 0.08));
+    em.w = Math.min(maxW, Math.max(size * 1.5, natPx * 1.02 + size * 0.08));
   }
-  el.style.width = (em.w * ls) + 'px';
+  el.style.width = em.w + 'px';
   el.style.height = 'auto';
   const hPx = Math.max(el.getBoundingClientRect().height, el.scrollHeight);
   el.style.transform = prev.t; el.style.width = prev.w; el.style.height = prev.h; el.style.fontSize = prev.f;
-  em.h = Math.max(hPx / ls, size * 1.54);
+  em.h = Math.max(hPx, size * 1.54);
   if (em.rotation) {
     const rad = em.rotation * Math.PI / 180;
     const dw = (em.w - oldW) / 2, dh = (em.h - oldH) / 2;
@@ -2955,32 +2960,39 @@ function positionEmbeds() {
 function updateEmbedTransform(em, inSel) {
   const v = state.view;
   if (em.type === 'text') {
-    let left, top, fs, rot;
+    let cx = em.x + em.w / 2, cy = em.y + em.h / 2, sc = 1, rot = em.rotation || 0;
     if (inSel) {
       const sel = state.selection;
-      const sc = sel.scale || 1;
+      sc = sel.scale || 1;
       const rotSel = (sel.rotation || 0) * Math.PI / 180;
       const cos = Math.cos(rotSel), sin = Math.sin(rotSel);
-      const dx = em.x + em.w/2 - sel._origCx, dy = em.y + em.h/2 - sel._origCy;
-      const cx = sel.bbox.x + sel.bbox.w/2 + (dx * cos - dy * sin) * sc;
-      const cy = sel.bbox.y + sel.bbox.h/2 + (dx * sin + dy * cos) * sc;
-      const tl = worldToScreen(cx - em.w * sc / 2, cy - em.h * sc / 2);
-      left = tl.x; top = tl.y; fs = v.scale * sc;
-      rot = (em.rotation || 0) + (sel.rotation || 0);
-    } else {
-      const tl = worldToScreen(em.x, em.y);
-      left = tl.x; top = tl.y; fs = v.scale;
-      rot = em.rotation || 0;
+      const dx = cx - sel._origCx, dy = cy - sel._origCy;
+      cx = sel.bbox.x + sel.bbox.w / 2 + (dx * cos - dy * sin) * sc;
+      cy = sel.bbox.y + sel.bbox.h / 2 + (dx * sin + dy * cos) * sc;
+      rot += sel.rotation || 0;
     }
-    const fpx = textFontPx(em.data.size, fs);
-    const ls = fpx / em.data.size;
-    em.el.style.transformOrigin = '50% 50%';
-    em.el.style.left = Math.round(left) + 'px';
-    em.el.style.top = Math.round(top) + 'px';
-    em.el.style.width = (em.w * ls) + 'px';
-    em.el.style.height = (em.h * ls) + 'px';
-    em.el.style.fontSize = fpx + 'px';
-    em.el.style.transform = `rotate(${rot}deg)`;
+    const k = v.scale * sc, c = worldToScreen(cx, cy), st = em.el.style;
+    if (em._editing) {
+      st.transformOrigin = '50% 50%';
+      st.fontSize = em.data.size * k + 'px';
+      st.width = em.w * k + 'px';
+      st.height = em.h * k + 'px';
+      st.left = c.x - em.w * k / 2 + 'px';
+      st.top = c.y - em.h * k / 2 + 'px';
+      st.transform = rot ? `rotate(${rot}deg)` : 'none';
+      st.setProperty('--k', '1');
+      st.setProperty('--ek', '1');
+    } else {
+      st.transformOrigin = '0 0';
+      st.fontSize = em.data.size + 'px';
+      st.width = em.w + 'px';
+      st.height = em.h + 'px';
+      st.left = '0px';
+      st.top = '0px';
+      st.transform = `translate(${c.x}px, ${c.y}px) scale(${k})${rot ? ` rotate(${rot}deg)` : ''} translate(${-em.w / 2}px, ${-em.h / 2}px)`;
+      st.setProperty('--k', String(k));
+      st.setProperty('--ek', String(1 / k));
+    }
     return;
   }
   if (inSel) {
@@ -3096,7 +3108,7 @@ document.addEventListener('copy', (e) => {
 });
 
 window.addEventListener('paste', (e) => {
-  if (e.target.isContentEditable) return;
+  if (dz || e.target.isContentEditable) return;
   const dt = e.clipboardData;
   const hasImage = !!dt && [...dt.items].some(i => i.kind === 'file' && i.type.startsWith('image/'));
   if (isTextField(e.target) && !hasImage) return;
@@ -4148,6 +4160,7 @@ const DZ_HEAD_H = 44;
 let dz = null;
 let dzLoading = null;
 const dzLive = new Map();
+
 function loadDesmos() {
   if (window.Desmos && window.Desmos.GraphingCalculator) return Promise.resolve(window.Desmos);
   if (!dzLoading) {
@@ -4310,14 +4323,7 @@ function desmosAtPoint(wp) {
     if (!layer.visible) continue;
     for (let j = layer.strokes.length - 1; j >= 0; j--) {
       const s = layer.strokes[j];
-      if (s.kind !== 'image' || !s.desmos) continue;
-      let dx = wp.x - (s.x + s.w / 2), dy = wp.y - (s.y + s.h / 2);
-      if (s.rot) {
-        const a = -s.rot * Math.PI / 180, c = Math.cos(a), n = Math.sin(a);
-        const rx = dx * c - dy * n, ry = dx * n + dy * c;
-        dx = rx; dy = ry;
-      }
-      if (Math.abs(dx) <= s.w / 2 && Math.abs(dy) <= s.h / 2) return s;
+      if (s.kind === 'image' && s.desmos && imageHit(s, wp)) return s;
     }
   }
   return null;
