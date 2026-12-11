@@ -558,26 +558,17 @@ input, textarea, [contenteditable="true"], .embed.editing {
 }
 .layer-vis.on { opacity: 1; color: var(--chrome-text); }
 .layer-vis:hover { opacity: 1; }
-.layer-del { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; border-radius: 3px; color: var(--chrome-text-soft); cursor: pointer; opacity: 0; transition: opacity var(--t-fast), color var(--t-fast), background var(--t-fast); }
-.layer-row:hover .layer-del { opacity: 1; }
-.layer-locate { position: absolute; right: 26px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; border-radius: 3px; color: var(--chrome-text-soft); cursor: pointer; opacity: 0; transition: opacity var(--t-fast), color var(--t-fast), background var(--t-fast); }
-.layer-merge { position: absolute; right: 46px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; border-radius: 3px; color: var(--chrome-text-soft); cursor: pointer; opacity: 0; transition: opacity var(--t-fast), color var(--t-fast), background var(--t-fast); }
-.layer-row:hover .layer-merge { opacity: 1; }
-.layer-merge:hover { color: var(--chrome-text); background: var(--chrome-line); }
-.layer-row:not(.has-locate) .layer-merge { right: 26px; }
-.layer-locate, .layer-del { z-index: 1; }
+.layer-actions { display: flex; align-items: center; gap: 2px; flex: none; opacity: 0; transition: opacity var(--t-fast); }
+.layer-row:hover .layer-actions, .layer-actions:focus-within { opacity: 1; }
+.layer-act { width: 18px; height: 18px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; border-radius: 3px; color: var(--chrome-text-soft); cursor: pointer; transition: color var(--t-fast), background var(--t-fast); }
+.layer-act:hover { color: var(--chrome-text); background: var(--chrome-line-strong); }
+.layer-act.layer-del:hover { color: var(--warn); background: rgba(166,74,58,0.12); }
 .panel-actions { display: flex; align-items: center; gap: 6px; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-.layer-row:hover .layer-locate { opacity: 1; }
-.layer-locate:hover { color: var(--chrome-text); background: var(--chrome-line); }
-.layer-row.has-locate .layer-name-display { padding-right: 4px; }
-.layer-row:hover .layer-locate, .layer-row:hover .layer-del, .layer-row:hover .layer-merge { background: var(--chrome-line); box-shadow: 0 0 0 6px var(--chrome-line); }
-.layer-row.active:hover .layer-locate, .layer-row.active:hover .layer-del, .layer-row.active:hover .layer-merge { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
 .ui-tip { position: fixed; left: 0; top: 0; z-index: 3000; pointer-events: none; background: #0d0e11; color: var(--chrome-text); border: 1px solid var(--chrome-line-strong); border-radius: 4px; padding: 4px 7px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.02em; white-space: nowrap; box-shadow: var(--shadow); opacity: 0; transform: translateY(-2px); transition: opacity var(--t-fast), transform var(--t-fast); }
 .ui-tip.show { opacity: 1; transform: translateY(0); }
-.layer-del:hover { color: var(--warn); background: rgba(166,74,58,0.12); }
 .layer-name { flex: 0 1 auto; min-width: 2ch; box-sizing: border-box; font: inherit; line-height: inherit; background: transparent; border: none; outline: none; color: var(--chrome-text); padding: 0; margin: 0; box-shadow: inset 0 -1px 0 var(--accent); }
-.layer-name-display { flex: 1; min-width: 0; font-family: var(--serif); font-size: 13px; line-height: 1.8; color: var(--chrome-text); padding-right: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.layer-name-display { flex: 1; min-width: 0; font-family: var(--serif); font-size: 13px; line-height: 1.8; color: var(--chrome-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .layer-name-display.has-thumb, .layer-name-display.renaming { display: flex; align-items: center; gap: 8px; line-height: 1.8; }
 .layer-name-display.renaming { cursor: text; }
 .layer-thumb { height: 26px; max-width: 100%; min-width: 0; width: auto; object-fit: contain; display: block; border-radius: 3px; border: 1px solid var(--chrome-line); background: #ffffff; }
@@ -1078,6 +1069,7 @@ function renderLayerList() {
   hideLayerPreview();
   const list = document.getElementById('layerList');
   list.innerHTML = '';
+  document.getElementById('flattenBtn').style.display = state.layers.length > 1 ? '' : 'none';
   // The list is rendered top-of-stack first (reverse of state.layers).
   // Each row stores its layer id; drag/drop reorders state.layers accordingly.
   [...state.layers].reverse().forEach(layer => {
@@ -1194,32 +1186,33 @@ function renderLayerList() {
     };
     row.appendChild(display);
 
+    const acts = document.createElement('div');
+    acts.className = 'layer-actions';
+
     if (layer.obj) {
       const loc = document.createElement('button');
-      loc.className = 'layer-locate';
+      loc.className = 'layer-act layer-locate';
       loc.title = 'Zoom to layer';
       loc.draggable = false;
       loc.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 5.5 V2 H5.5 M10.5 2 H14 V5.5 M14 10.5 V14 H10.5 M5.5 14 H2 V10.5"/><circle cx="8" cy="8" r="2"/></svg>';
       loc.onclick = (e) => { e.stopPropagation(); zoomToLayer(layer); };
       loc.onmousedown = (e) => e.stopPropagation();
-      row.appendChild(loc);
-      row.classList.add('has-locate');
+      acts.appendChild(loc);
     }
 
     if (state.layers.indexOf(layer) > 0) {
       const mg = document.createElement('button');
-      mg.className = 'layer-merge';
+      mg.className = 'layer-act layer-merge';
       mg.title = 'Merge down';
       mg.draggable = false;
       mg.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 V10 M4.5 6.5 L8 10 L11.5 6.5 M3 13.5 H13"/></svg>';
       mg.onclick = (e) => { e.stopPropagation(); mergeLayerWithNeighbor(layer); };
       mg.onmousedown = (e) => e.stopPropagation();
-      row.appendChild(mg);
+      acts.appendChild(mg);
     }
 
-    // Delete button — hidden by default, fades in on row hover
     const del = document.createElement('button');
-    del.className = 'layer-del';
+    del.className = 'layer-act layer-del';
     del.title = 'Delete layer';
     del.draggable = false;
     del.innerHTML = '<svg viewBox="0 0 14 14" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="3" y1="3" x2="11" y2="11"/><line x1="11" y1="3" x2="3" y2="11"/></svg>';
@@ -1235,7 +1228,8 @@ function renderLayerList() {
       pushHistory('Delete layer');
     };
     del.onmousedown = (e) => e.stopPropagation();
-    row.appendChild(del);
+    if (state.layers.length > 1) acts.appendChild(del);
+    if (acts.children.length) row.appendChild(acts);
 
     row.tabIndex = 0;
     row.onclick = () => {
