@@ -4926,8 +4926,16 @@ document.addEventListener('pointerdown', (e) => {
   setTimeout(() => { dzSwallowClick = false; }, 400);
   closeDesmosEditor();
 }, true);
+let dzPressInside = false;
+window.addEventListener('blur', () => {
+  if (!dzPressInside) return;
+  document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  dzPressInside = false;
+});
+document.addEventListener('pointerdown', (e) => { dzPressInside = !!(dz && dzOwnsTarget(e.target)); }, true);
 for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) {
   document.addEventListener(type, (e) => {
+    if (type === 'mouseup' && dzPressInside) { setTimeout(() => { dzPressInside = false; }, 0); return; }
     if (!dzSwallowClick && !(dz && !dzOwnsTarget(e.target))) return;
     e.preventDefault();
     e.stopPropagation();
