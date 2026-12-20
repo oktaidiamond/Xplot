@@ -519,7 +519,8 @@ input, textarea, [contenteditable="true"], .embed.editing {
 .work-area.side-hidden .side-panel { display: none; }
 .side-toggle { flex: none; width: 30px; height: 30px; margin: 0 -4px 0 -6px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--chrome-text-soft); cursor: pointer; transition: color var(--t-fast), background var(--t-fast); }
 .side-toggle:hover { color: var(--chrome-text); background: var(--chrome-line); }
-.side-toggle.off .side-toggle-fill { opacity: 0; }
+.side-toggle-fill { transform-box: fill-box; transform-origin: left center; transition: transform 240ms cubic-bezier(0.65, 0, 0.35, 1), opacity 240ms cubic-bezier(0.65, 0, 0.35, 1); }
+.side-toggle.off .side-toggle-fill { transform: scaleX(0); opacity: 0; }
 .side-panel { position: relative; z-index: 100; flex: none; width: var(--side-w, 220px); background: var(--chrome-bg); border-right: 1px solid var(--chrome-line); display: flex; flex-direction: column; }
 .panel-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 8px; }
 .panel-title { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; color: var(--chrome-text-soft); }
@@ -5120,18 +5121,58 @@ function setSideWidth(w, save) {
   });
 })();
 
+let sideHidden = false;
+let sideAnim = 0;
 function setSideHidden(hidden, save) {
-  const before = wrap.getBoundingClientRect().left;
-  document.querySelector('.work-area').classList.toggle('side-hidden', hidden);
+  sideHidden = hidden;
+  const area = document.querySelector('.work-area');
+  const panel = document.querySelector('.side-panel');
   const btn = document.getElementById('sideToggleBtn');
   btn.classList.toggle('off', hidden);
   btn.title = hidden ? 'Show side panel' : 'Hide side panel';
   hideLayerPreview();
-  if (save) { try { if (hidden) localStorage.setItem('chiplot-side-hidden', '1'); else localStorage.removeItem('chiplot-side-hidden'); } catch (_) {} }
-  if (save) state.view.x += (wrap.getBoundingClientRect().left - before) / state.view.scale;
-  resizeCanvas();
+  const token = ++sideAnim;
+  if (!save) {
+    area.classList.toggle('side-hidden', hidden);
+    panel.style.marginLeft = '';
+    resizeCanvas();
+    return;
+  }
+  try { if (hidden) localStorage.setItem('chiplot-side-hidden', '1'); else localStorage.removeItem('chiplot-side-hidden'); } catch (_) {}
+  const shift = (m) => {
+    const before = wrap.getBoundingClientRect().left;
+    panel.style.marginLeft = m;
+    state.view.x += (wrap.getBoundingClientRect().left - before) / state.view.scale;
+    resizeCanvas();
+  };
+  if (!hidden && area.classList.contains('side-hidden')) {
+    const before = wrap.getBoundingClientRect().left;
+    area.classList.remove('side-hidden');
+    panel.style.marginLeft = -panel.offsetWidth + 'px';
+    state.view.x += (wrap.getBoundingClientRect().left - before) / state.view.scale;
+  }
+  const W = panel.offsetWidth;
+  const from = parseFloat(panel.style.marginLeft) || 0;
+  const to = hidden ? -W : 0;
+  const dur = 240 * Math.abs(to - from) / Math.max(1, W);
+  const t0 = performance.now();
+  const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const step = (now) => {
+    if (token !== sideAnim) return;
+    const t = dur ? Math.min(1, (now - t0) / dur) : 1;
+    shift((from + (to - from) * ease(t)) + 'px');
+    if (t < 1) { requestAnimationFrame(step); return; }
+    if (hidden) {
+      const before = wrap.getBoundingClientRect().left;
+      area.classList.add('side-hidden');
+      panel.style.marginLeft = '';
+      state.view.x += (wrap.getBoundingClientRect().left - before) / state.view.scale;
+      resizeCanvas();
+    } else panel.style.marginLeft = '';
+  };
+  requestAnimationFrame(step);
 }
-document.getElementById('sideToggleBtn').addEventListener('click', () => setSideHidden(!document.querySelector('.work-area').classList.contains('side-hidden'), true));
+document.getElementById('sideToggleBtn').addEventListener('click', () => setSideHidden(!sideHidden, true));
 try { if (localStorage.getItem('chiplot-side-hidden') === '1') setSideHidden(true, false); } catch (_) {}
 
 /* =========================================================================
