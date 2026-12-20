@@ -723,7 +723,8 @@ html, body { overscroll-behavior: none; }
    outer margin so there's no extra space above/below. */
 .embed.text-embed .katex-display { margin: 0 !important; }
 .embed.text-embed.text-preview { pointer-events: none !important; z-index: 3; }
-.embed.text-embed.text-preview::after { border-style: dashed; border-color: rgba(107,140,206,0.75); }
+.embed.text-embed.text-preview .tp-rest { opacity: 0.55; }
+.embed.text-embed.text-preview::after { border-color: transparent !important; }
 .tp-toggle { width: 100%; padding: 2px 2px 0; }
 
 /* Confirmation modal */
@@ -868,8 +869,8 @@ const MATH_CLOSERS = { '$$': '$$', '$': '$', '\\(': '\\)', '\\[': '\\]' };
 
 function findMathEnd(s, from, close) {
   for (let i = from; i < s.length; i++) {
-    if (s[i] === '\\') { i++; continue; }
     if (s.startsWith(close, i)) return i;
+    if (s[i] === '\\') i++;
   }
   return -1;
 }
@@ -3032,6 +3033,106 @@ function fitTextEmbedToContent(em) {
 }
 
 let textPreviewEl = null, textPreview = null, textPreviewTimer = 0;
+const REST_OPEN = '\uE020', REST_CLOSE = '\uE021';
+const previewInkCtx = document.createElement('canvas').getContext('2d');
+function previewInk(c) {
+  previewInkCtx.fillStyle = '#000';
+  previewInkCtx.fillStyle = c;
+  const v = previewInkCtx.fillStyle;
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v);
+  if (m) return 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',0.5)';
+  const r = /^rgba?\(([^,]+),([^,]+),([^,)]+)/.exec(v);
+  return r ? 'rgba(' + r[1] + ',' + r[2] + ',' + r[3] + ',0.5)' : v;
+}
+
+function texOk(tex, display) {
+  try { window.katex.renderToString(tex, { displayMode: display, throwOnError: true, strict: false }); return true; } catch (_) { return false; }
+}
+
+function texRepairs(p) {
+  let depth = 0;
+  for (let i = 0; i < p.length; i++) {
+    if (p[i] === '\\') { i++; continue; }
+    if (p[i] === '{') depth++;
+    else if (p[i] === '}') depth--;
+  }
+  const braces = depth > 0 ? '}'.repeat(depth) : '';
+  const lefts = (p.match(/\\left(?![a-zA-Z])/g) || []).length - (p.match(/\\right(?![a-zA-Z])/g) || []).length;
+  const rights = lefts > 0 ? ' \\right.'.repeat(lefts) : '';
+  const envs = [];
+  for (const m of p.matchAll(/\\(begin|end)\{([^}]*)\}/g)) { if (m[1] === 'begin') envs.push(m[2]); else envs.pop(); }
+  const ends = envs.reverse().map(e => '\\end{' + e + '}').join('');
+  const tail = /[\^_]\s*$/.test(p) ? '{}' : '';
+  const base = p + tail;
+  return [base + braces + rights + ends, base + rights + braces + ends, base + braces + ends + rights, base + ends + braces + rights];
+}
+
+function texFixPrefix(c, len, display) {
+  for (const r of texRepairs(c.slice(0, len))) if (texOk(r, display)) return r;
+  return null;
+}
+
+function texBestPrefix(c, display) {
+  if (texOk(c, display)) return [c, ''];
+  const stop = Math.max(0, c.length - 48);
+  for (let len = c.length; len > stop; len--) {
+    const r = texFixPrefix(c, len, display);
+    if (r != null) return [r, c.slice(len)];
+  }
+  let lo = 0, hi = stop, best = null, bestLen = 0;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    const r = texFixPrefix(c, mid, display);
+    if (r != null) { best = r; bestLen = mid; lo = mid; } else hi = mid - 1;
+  }
+  return best != null && bestLen > 0 ? [best, c.slice(bestLen)] : ['', c];
+}
+
+const TRAILING_OP_RE = /(?:[+\-*\/=<>:,]|\\(?:cdot|times|div|pm|mp|le|leq|ge|geq|ne|neq|approx|equiv|sim|simeq|to|rightarrow|Rightarrow|leftarrow|Leftarrow|leftrightarrow|implies|iff|in|notin|ni|subset|subseteq|supset|supseteq|cup|cap|wedge|vee|land|lor|circ|ast|star|setminus|oplus|otimes|propto|cong|mid|parallel|perp|ll|gg|coloneqq|mapsto))\s*$/;
+
+function previewSource(s) {
+  if (!window.katex) return s;
+  let out = '', i = 0;
+  while (i < s.length) {
+    if (s.startsWith('\\$', i)) { out += '\\$'; i += 2; continue; }
+    let open = null;
+    for (const o of ['$$', '$', '\\(', '\\[']) if (s.startsWith(o, i)) { open = o; break; }
+    if (!open) {
+      if (s[i] === '\\' && i + 1 < s.length) { out += s.substr(i, 2); i += 2; continue; }
+      out += s[i++];
+      continue;
+    }
+    const close = MATH_CLOSERS[open];
+    const end = findMathEnd(s, i + open.length, close);
+    const content = s.slice(i + open.length, end >= 0 ? end : s.length);
+    const display = open === '$$' || open === '\\[';
+    let [fixed, rest] = content.trim() ? texBestPrefix(content, display) : [content, ''];
+    if (fixed.trim() && TRAILING_OP_RE.test(fixed) && !/\\\s*$/.test(fixed.replace(TRAILING_OP_RE, ''))) fixed += '{}';
+    const restMark = rest ? REST_OPEN + rest.replace(/\n/g, ' ') + REST_CLOSE : '';
+    if (!content.trim()) out += open + content + '\\vphantom{x}' + close;
+    else out += fixed.trim() ? open + fixed + close + restMark : REST_OPEN + open + rest.replace(/\n/g, ' ') + REST_CLOSE;
+    i = end >= 0 ? end + close.length : s.length;
+  }
+  return out;
+}
+
+function markPreviewRest(el) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (/[\uE020\uE021]/.test(n.nodeValue)) nodes.push(n);
+  for (const n of nodes) {
+    const frag = document.createDocumentFragment();
+    let inRest = false;
+    for (const part of n.nodeValue.split(/([\uE020\uE021])/)) {
+      if (part === REST_OPEN) { inRest = true; continue; }
+      if (part === REST_CLOSE) { inRest = false; continue; }
+      if (!part) continue;
+      if (inRest) { const sp = document.createElement('span'); sp.className = 'tp-rest'; sp.textContent = part; frag.appendChild(sp); }
+      else frag.appendChild(document.createTextNode(part));
+    }
+    n.replaceWith(frag);
+  }
+}
 
 function scheduleTextPreview(em) {
   clearTimeout(textPreviewTimer);
@@ -3056,10 +3157,14 @@ function updateTextPreview(em) {
   }
   const el = textPreviewEl;
   el.style.display = '';
-  el.style.color = em.el.style.color;
+  el.style.color = previewInk(em.el.style.color || getComputedStyle(em.el).color);
+  el.style.fontFamily = em.el.style.fontFamily;
+  el.style.lineHeight = em.el.style.lineHeight;
+  el.style.whiteSpace = 'pre-wrap';
   el.style.background = /^#[0-9a-f]{6}$/i.test(state.bgColor) ? state.bgColor + 'eb' : '';
-  el.innerHTML = textToHTML(src, true);
+  el.innerHTML = textToHTML(previewSource(src), true);
   renderTextMath(el);
+  markPreviewRest(el);
   const fake = { el, type: 'text', data: { ...em.data, text: src }, x: em.x, y: em.y, w: em.data.maxW || em.w, h: em.h, rotation: 0, _fontRefit: true };
   fitTextEmbedToContent(fake);
   textPreview = { em, fake };
