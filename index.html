@@ -346,7 +346,9 @@ input, textarea, [contenteditable="true"], .embed.editing {
   border-bottom: 1px solid var(--chrome-line); flex-wrap: nowrap; min-width: 0;
 }
 .brand { display: flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; cursor: pointer; border-radius: 4px; }
+.brand-mark, .brand-name { transition: color var(--t-fast); }
 .brand:hover .brand-name { color: var(--chrome-text); }
+.brand:hover .brand-mark { color: #a3b9e4; }
 .brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; }
 .brand-mark { font-family: var(--serif); font-size: 22px; font-weight: 500; font-style: italic; color: var(--accent); line-height: 1; transform: translateY(-5px); }
 .brand-name { font-family: var(--serif); font-size: 14px; letter-spacing: 0.02em; color: var(--chrome-text-soft); font-weight: 500; }
@@ -423,6 +425,13 @@ input, textarea, [contenteditable="true"], .embed.editing {
 #sessionPop { width: 248px; gap: 8px; }
 .ss-body { display: flex; flex-direction: column; gap: 8px; }
 .ss-body .tp-btn { flex: none; }
+.ss-person { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
+.ss-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--serif); font-size: 13px; color: var(--chrome-text); }
+.ss-person .ss-sw { flex: none; width: 128px; padding: 0; }
+.ss-toggles { display: flex; flex-direction: column; gap: 8px; padding: 0 2px 2px; }
+.ss-toggles .gs-toggle { width: 100%; }
+.hide-collab-cursors .collab-cursor { display: none; }
+body.collab-ro #toolCluster, body.collab-ro .insert-cluster, body.collab-ro #undoBtn, body.collab-ro #redoBtn, body.collab-ro #resetBtn, body.collab-ro #openBoardBtn, body.collab-ro .panel-actions, body.collab-ro .layer-list, body.collab-ro .history-list { opacity: 0.4; pointer-events: none; }
 .ss-text { margin: 0; padding: 0 2px; font-family: var(--serif); font-size: 13px; line-height: 1.45; color: var(--chrome-text-soft); }
 .ss-err { color: var(--chrome-text); }
 .ss-link { display: flex; gap: 6px; }
@@ -989,7 +998,7 @@ let nextGraphId = 1;
 let idTag = '';
 let savedView = {};
 let saveDbP = null, saveTimer = 0, saveReady = false;
-const collab = { role: null, status: 'idle', live: false, peer: null, conns: [], hostId: '', shadow: null, idx: null, bg: null, uidN: 0, queue: [], parts: new Map(), cursors: new Map(), guestN: 0, curAt: 0, note: 0, error: '' };
+const collab = { role: null, status: 'idle', live: false, peer: null, conns: [], hostId: '', shadow: null, idx: null, bg: null, uidN: 0, queue: [], parts: new Map(), cursors: new Map(), inks: new Map(), ink: null, canEdit: true, showCursors: true, shareCursor: true, guestN: 0, curAt: 0, note: 0, error: '' };
 function makeLayer(name) {
   const id = 'L' + (nextLayerId++) + idTag;
   if (!name) {
@@ -1445,7 +1454,8 @@ function render() {
   for (const layer of state.layers) {
     if (!layer.visible) continue;
     if (!layer.strokes.length && !(state.currentStroke && layer.id === state.activeLayerId)
-        && !(state.selection && state.selection.lifted && state.selection.layerId === layer.id)) {
+        && !(state.selection && state.selection.lifted && state.selection.layerId === layer.id)
+        && !collabInkOn(layer.id)) {
       continue;
     }
     strokeCtx.clearRect(0, 0, r.width, r.height);
@@ -1473,6 +1483,7 @@ function render() {
     if (state.currentStroke && layer.id === state.activeLayerId) {
       drawStroke(state.currentStroke, strokeCtx);
     }
+    if (collab.inks.size) for (const k of collab.inks.values()) if (k.layerId === layer.id && k.s.points.length) drawStroke(k.s, strokeCtx);
     strokeCtx.restore();
     // Composite this layer onto the main canvas. setTransform(1,...) to draw at raw
     // device pixels matching the offscreen canvas dimensions.
@@ -1691,8 +1702,11 @@ function selectionCornersScreen() {
 /* =========================================================================
    POINTER EVENTS — main canvas
    ========================================================================= */
+function viewOnly() { return collab.role === 'guest' && collab.live && !collab.canEdit; }
+
 function toolCursor() {
   if (dz) return 'default';
+  if (viewOnly()) return 'grab';
   return { pen: 'crosshair', select: 'crosshair', eraser: 'none', text: 'text' }[state.tool] || 'default';
 }
 
@@ -1712,7 +1726,7 @@ function canvasPointerDown(e) {
   const sp = eventScreenCoords(e);
   const wp = screenToWorld(sp.x, sp.y);
 
-  if (e.button === 2 || e.button === 1) {
+  if (e.button === 2 || e.button === 1 || viewOnly()) {
     // Right-click (2) or middle-click (1) pans the canvas
     state.panning = { startSx: sp.x, startSy: sp.y, startVx: state.view.x, startVy: state.view.y };
     canvas.setPointerCapture(e.pointerId);
@@ -6819,7 +6833,7 @@ function collabApplyLayers(layers, d, live) {
 }
 
 function collabSync() {
-  if (!collab.live) return;
+  if (!collab.live || viewOnly()) return;
   ensureUids();
   const snap = snapshotState();
   const idx = collabIndex(snap);
@@ -6832,7 +6846,7 @@ function collabSync() {
 }
 
 function collabReceiveDiff(msg) {
-  if (gestureActive()) { collab.queue.push(msg); return; }
+  if (gestureActive() || collab.queue.length) { collab.queue.push(msg); return; }
   if (msg.d) {
     collabApplyLayers(state.layers, msg.d, true);
     if (!state.layers.find(l => l.id === state.activeLayerId)) state.activeLayerId = state.layers.length ? state.layers[state.layers.length - 1].id : null;
@@ -6853,8 +6867,57 @@ function collabReceiveDiff(msg) {
 setInterval(() => {
   if (!collab.queue.length || gestureActive()) return;
   const q = collab.queue.splice(0);
-  for (const m of q) collabReceiveDiff(m);
+  for (const m of q) { if (m.t === 'ink') collabShowInk(m); else collabReceiveDiff(m); }
 }, 60);
+
+function collabInkOn(layerId) {
+  if (!collab.inks.size) return false;
+  for (const k of collab.inks.values()) if (k.layerId === layerId) return true;
+  return false;
+}
+
+function collabInkTick() {
+  if (!collab.live) { collab.ink = null; return; }
+  const cs = state.currentStroke;
+  const k = collab.ink;
+  if (cs && (!k || k.s !== cs)) {
+    collab.ink = { s: cs, sent: 0, layerId: state.activeLayerId };
+  }
+  const cur = collab.ink;
+  if (cur && cur.s === cs) {
+    if (cs.points.length <= cur.sent) return;
+    const msg = { t: 'ink', start: cur.sent, layerId: cur.layerId, color: cs.color, width: cs.width, mode: cs.mode, pts: cs.points.slice(cur.sent).map(p => [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100]) };
+    cur.sent = cs.points.length;
+    collabSendInk(msg);
+  } else if (cur) {
+    collab.ink = null;
+    collabSendInk({ t: 'ink', end: true });
+  }
+}
+setInterval(collabInkTick, 40);
+
+function collabSendInk(msg) {
+  if (collab.role === 'host') collabBroadcast({ ...msg, from: 'host' }, null);
+  else collabBroadcast(msg, null);
+}
+
+function collabShowInk(m) {
+  const from = m.from || 'host';
+  if (m.end) {
+    if (collab.queue.length && collab.queue[collab.queue.length - 1] !== m) { collab.queue.push(m); return; }
+    if (collab.inks.delete(from)) render();
+    return;
+  }
+  let k = collab.inks.get(from);
+  if (m.start === 0 || !k) {
+    if (m.start !== 0) return;
+    k = { layerId: m.layerId, s: { points: [], color: m.color, width: m.width, mode: m.mode } };
+    collab.inks.set(from, k);
+  }
+  if (k.s.points.length !== m.start) return;
+  for (const p of m.pts) k.s.points.push({ x: p[0], y: p[1] });
+  render();
+}
 
 function collabSendTo(conn, msg) {
   if (!conn || !conn.open) return;
@@ -6890,13 +6953,17 @@ function collabHandle(conn, msg) {
       collabSync();
       conn._ready = true;
       conn._label = 'Guest' + (collab.guestN > 1 ? ' ' + conn._n : '');
-      collabSendTo(conn, { t: 'board', snapshot: collab.shadow, view: { ...state.view }, bg: state.bgColor });
+      collabSendTo(conn, { t: 'board', snapshot: collab.shadow, view: { ...state.view }, bg: state.bgColor, edit: conn._edit !== false });
       for (const [from, c] of collab.cursors) collabSendTo(conn, { t: 'cur', from, label: c.label, x: c.x, y: c.y });
       collabNote(conn._label + ' joined');
       renderSessionPop();
-    } else if (msg.t === 'diff' && conn._ready) {
+    } else if (msg.t === 'diff' && conn._ready && conn._edit !== false) {
       collabReceiveDiff(msg);
       collabBroadcast(msg, conn);
+    } else if (msg.t === 'ink' && conn._ready && conn._edit !== false) {
+      const m = { ...msg, from: conn.peer };
+      collabShowInk(m);
+      collabBroadcast(m, conn);
     } else if (msg.t === 'cur' && conn._ready) {
       const m = { t: 'cur', from: conn.peer, label: conn._label, x: msg.x, y: msg.y, off: msg.off };
       collabShowCursor(m);
@@ -6905,23 +6972,62 @@ function collabHandle(conn, msg) {
     return;
   }
   if (msg.t === 'board') collabJoined(msg);
+  else if (msg.t === 'perm') collabSetEdit(!!msg.edit, true);
   else if (msg.t === 'diff' && collab.live) collabReceiveDiff(msg);
   else if (msg.t === 'cur') collabShowCursor(msg);
+  else if (msg.t === 'ink') collabShowInk(msg);
   else if (msg.t === 'end') collabStop('The host ended the session');
 }
 
 function collabJoined(msg) {
-  const data = { app: 'chiplot', version: 1, snapshot: msg.snapshot, view: msg.view, bgColor: msg.bg };
-  try { applyBoard(data, 'Join session', true); } catch (_) { collabStop('Could not open the shared board'); return; }
+  const resync = collab.live;
+  const data = { app: 'chiplot', version: 1, snapshot: msg.snapshot, view: resync ? { ...state.view } : msg.view, bgColor: msg.bg };
+  collab.live = false;
+  try { applyBoard(data, resync ? 'Sync with host' : 'Join session', true); } catch (_) { collabStop('Could not open the shared board'); return; }
   collab.shadow = snapshotState();
   collab.idx = collabIndex(collab.shadow);
   collab.bg = state.bgColor;
   collab.live = true;
   collab.status = 'guest';
+  if (resync) return;
   closeSessionPop();
-  renderSessionPop();
+  collabSetEdit(msg.edit !== false, false);
   syncSessionBtn();
-  collabNote('Joined the session');
+  collabNote(collab.canEdit ? 'Joined the session' : 'Joined the session · view only');
+}
+
+function collabSetEdit(v, announce) {
+  const was = collab.canEdit;
+  collab.canEdit = v;
+  if (!v) {
+    if (state.drawing) { state.drawing = false; state.currentStroke = null; }
+    state.selDrag = null;
+    if (state.selection) cancelSelection();
+    if (state.shapeEdit) finishShapeEdit();
+    const ed = document.querySelector('.embed.editing');
+    if (ed) ed.blur();
+    if (dz) closeDesmosEditor();
+    if (state.tool !== 'pen') setTool('pen');
+  }
+  document.body.classList.toggle('collab-ro', viewOnly());
+  canvas.style.cursor = toolCursor();
+  renderSessionPop();
+  render();
+  if (announce && was !== v) collabNote(v ? 'The host turned on editing for you' : 'The host made you view only');
+}
+
+function collabSetGuestEdit(conn, v) {
+  if (conn._edit === v) return;
+  conn._edit = v;
+  collabSync();
+  collabSendTo(conn, { t: 'perm', edit: v });
+  if (!v) {
+    collabSendTo(conn, { t: 'board', snapshot: collab.shadow, view: { ...state.view }, bg: state.bgColor, edit: false });
+    const m = { t: 'ink', from: conn.peer, end: true };
+    collabShowInk(m);
+    collabBroadcast(m, conn);
+  }
+  renderSessionPop();
 }
 
 function collabPeerError(err) {
@@ -6971,6 +7077,8 @@ function collabStartHost() {
           const m = { t: 'cur', from: conn.peer, off: true };
           collabShowCursor(m);
           collabBroadcast(m, null);
+          collabShowInk({ t: 'ink', from: conn.peer, end: true });
+          collabBroadcast({ t: 'ink', from: conn.peer, end: true }, null);
           collabNote(conn._label + ' left');
         }
         renderSessionPop();
@@ -7026,6 +7134,12 @@ function collabStop(reason, isError) {
   }, wasHost ? 150 : 0);
   for (const c of collab.cursors.values()) c.el.remove();
   collab.cursors.clear();
+  collab.inks.clear();
+  collab.ink = null;
+  collab.canEdit = true;
+  document.body.classList.remove('collab-ro');
+  canvas.style.cursor = toolCursor();
+  render();
   collab.guestN = 0;
   collab.hostId = '';
   if (/^#join=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
@@ -7042,7 +7156,7 @@ function collabLink() {
 }
 
 function collabPointer(e) {
-  if (!collab.live) return;
+  if (!collab.live || !collab.shareCursor) return;
   const now = performance.now();
   if (now - collab.curAt < 40) return;
   collab.curAt = now;
@@ -7115,12 +7229,52 @@ function sessionBtnHtml(id, label, cls) {
   return '<button class="tp-btn' + (cls ? ' ' + cls : '') + '" id="' + id + '" type="button">' + label + '</button>';
 }
 
+function sessionSwitch(left, right, isRight, onSet) {
+  const row = document.createElement('div');
+  row.className = 'snap-row ss-sw';
+  const l = document.createElement('button'), sw = document.createElement('button'), r = document.createElement('button');
+  l.type = sw.type = r.type = 'button';
+  l.className = 'snap-lab' + (isRight ? '' : ' on'); l.dataset.side = '0'; l.textContent = left;
+  r.className = 'snap-lab' + (isRight ? ' on' : ''); r.dataset.side = '1'; r.textContent = right;
+  sw.className = 'snap-sw' + (isRight ? ' right' : '');
+  sw.setAttribute('role', 'switch');
+  sw.setAttribute('aria-checked', String(isRight));
+  sw.setAttribute('aria-label', left + ' or ' + right);
+  sw.innerHTML = '<i></i><i></i><span></span>';
+  l.onclick = () => onSet(false);
+  r.onclick = () => onSet(true);
+  sw.onclick = () => onSet(!isRight);
+  row.append(l, sw, r);
+  return row;
+}
+
+function sessionCursorControls(body) {
+  const head = document.createElement('div');
+  head.className = 'sp-head';
+  head.textContent = 'Cursors';
+  const box = document.createElement('div');
+  box.className = 'ss-toggles';
+  box.append(
+    dzToggle('Show others’ cursors', 'Show where other people are pointing', collab.showCursors, v => {
+      collab.showCursors = v;
+      wrap.classList.toggle('hide-collab-cursors', !v);
+      try { localStorage.setItem('chiplot-cursors-show', v ? '1' : '0'); } catch (_) {}
+    }),
+    dzToggle('Share my cursor', 'Let others see where you’re pointing', collab.shareCursor, v => {
+      if (!v) collabPointerOff();
+      collab.shareCursor = v;
+      try { localStorage.setItem('chiplot-cursors-share', v ? '1' : '0'); } catch (_) {}
+    })
+  );
+  body.append(head, box);
+}
+
 function renderSessionPop() {
   const body = document.getElementById('sessionBody');
   const st = collab.status;
   let h = '';
   if (st === 'idle') {
-    h = '<p class="ss-text">Draw on this board with someone else in real time. Anyone with the link can join and edit.</p>' + sessionBtnHtml('ssStart', 'Start session', 'ss-primary');
+    h = '<p class="ss-text">Draw on this board with someone else in real time. Anyone with the link can join, and you choose who can edit.</p>' + sessionBtnHtml('ssStart', 'Start session', 'ss-primary');
   } else if (st === 'starting') {
     h = '<p class="ss-text">Starting…</p>';
   } else if (st === 'joining') {
@@ -7128,14 +7282,36 @@ function renderSessionPop() {
   } else if (st === 'hosting') {
     const n = collab.conns.filter(c => c._ready).length;
     h = '<div class="ss-link"><input id="ssLink" readonly spellcheck="false" value="' + collabLink() + '">' + sessionBtnHtml('ssCopy', 'Copy') + '</div>'
-      + '<div class="ss-status"><i class="' + (n ? 'on' : '') + '"></i>' + (n ? n + (n === 1 ? ' person' : ' people') + ' connected' : 'Waiting for someone to join') + '</div>'
-      + sessionBtnHtml('ssEnd', 'End session', 'ss-end');
+      + '<div class="ss-status"><i class="' + (n ? 'on' : '') + '"></i>' + (n ? n + (n === 1 ? ' person' : ' people') + ' connected' : 'Waiting for someone to join') + '</div>';
   } else if (st === 'guest') {
-    h = '<div class="ss-status"><i class="on"></i>Connected to the host’s board</div><p class="ss-text">Your changes show up for everyone in the session.</p>' + sessionBtnHtml('ssLeave', 'Leave session', 'ss-end');
+    h = '<div class="ss-status"><i class="on"></i>Connected to the host’s board</div><p class="ss-text">' + (collab.canEdit ? 'You can edit. Your changes show up for everyone in the session.' : 'You’re view only. You can pan and zoom, and the host can turn on editing for you.') + '</p>';
   } else if (st === 'error') {
     h = '<p class="ss-text ss-err">' + collab.error + '</p>' + sessionBtnHtml('ssOk', 'OK');
   }
   body.innerHTML = h;
+  if (st === 'hosting') {
+    const guests = collab.conns.filter(c => c._ready);
+    if (guests.length) {
+      const head = document.createElement('div');
+      head.className = 'sp-head';
+      head.textContent = 'People';
+      body.appendChild(head);
+      for (const c of guests) {
+        const row = document.createElement('div');
+        row.className = 'ss-person';
+        const name = document.createElement('span');
+        name.className = 'ss-name';
+        name.textContent = c._label;
+        row.append(name, sessionSwitch('View', 'Edit', c._edit !== false, v => collabSetGuestEdit(c, v)));
+        body.appendChild(row);
+      }
+    }
+    sessionCursorControls(body);
+    body.insertAdjacentHTML('beforeend', sessionBtnHtml('ssEnd', 'End session', 'ss-end'));
+  } else if (st === 'guest') {
+    sessionCursorControls(body);
+    body.insertAdjacentHTML('beforeend', sessionBtnHtml('ssLeave', 'Leave session', 'ss-end'));
+  }
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
   on('ssStart', collabStartHost);
   on('ssEnd', () => collabStop('Session ended'));
@@ -7184,6 +7360,32 @@ document.addEventListener('keydown', (e) => {
 }, true);
 window.addEventListener('resize', () => { if (sessionPopOpen) placeSessionPop(); });
 window.addEventListener('beforeunload', () => { if (collab.role === 'host') collabBroadcast({ t: 'end' }, null); });
+
+try {
+  collab.showCursors = localStorage.getItem('chiplot-cursors-show') !== '0';
+  collab.shareCursor = localStorage.getItem('chiplot-cursors-share') !== '0';
+} catch (_) {}
+wrap.classList.toggle('hide-collab-cursors', !collab.showCursors);
+
+const roFree = (t) => !!(t && t.closest && t.closest('#sessionPop, #sessionBtn, #calcPanel, #confirmModal, .modal, input, textarea'));
+for (const type of ['dblclick', 'paste', 'drop', 'dragover', 'contextmenu']) {
+  window.addEventListener(type, (e) => {
+    if (!viewOnly() || roFree(e.target)) return;
+    if (type === 'contextmenu' && e.target === canvas) return;
+    e.stopImmediatePropagation();
+    if (type !== 'paste') e.preventDefault();
+  }, true);
+}
+window.addEventListener('pointerdown', (e) => {
+  if (!viewOnly() || !e.target.closest || !e.target.closest('.embed')) return;
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  canvasPointerDown(e);
+}, true);
+window.addEventListener('keydown', (e) => {
+  if (!viewOnly() || e.key === 'Escape' || roFree(e.target)) return;
+  e.stopImmediatePropagation();
+}, true);
 
 function collabCheckHash() {
   const m = /^#join=([a-z0-9]{4,16})$/.exec(location.hash);
