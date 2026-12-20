@@ -193,6 +193,11 @@ body { font-family: system-ui, -apple-system, sans-serif; }
       <input type="range" id="textSize" class="tp-range" min="0" max="1" step="1" value="0">
       <span class="tp-val" id="textVal">36</span>
     </div>
+    <label class="gs-toggle tp-toggle" title="Show the rendered math under a text box while you type">
+      <input type="checkbox" id="textPreviewToggle" checked>
+      <span class="gs-toggle-track"><span class="gs-toggle-thumb"></span></span>
+      <span class="gs-toggle-label">Live math preview</span>
+    </label>
     <div class="tp-actions">
       <button class="tp-btn" id="textResetBtn" title="Reset size" type="button">
         <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
@@ -556,6 +561,7 @@ body.collab-ro #toolCluster, body.collab-ro .insert-cluster, body.collab-ro #und
 .font-warm { position: fixed; left: -9999px; top: 0; visibility: hidden; pointer-events: none; }
 .work-area { flex: 1; display: flex; overflow: hidden; }
 .work-area.side-hidden .side-panel { display: none; }
+#mainCanvas, .embed-layer, .collab-cursor { translate: var(--side-shift, 0px) 0; }
 .side-toggle { flex: none; width: 30px; height: 30px; margin: 0 -4px 0 -6px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--chrome-text-soft); cursor: pointer; transition: color var(--t-fast), background var(--t-fast); }
 .side-toggle:hover { color: var(--chrome-text); background: var(--chrome-line); }
 .side-toggle-fill { transform-box: fill-box; transform-origin: left center; transition: transform 240ms cubic-bezier(0.65, 0, 0.35, 1), opacity 240ms cubic-bezier(0.65, 0, 0.35, 1); }
@@ -716,6 +722,9 @@ html, body { overscroll-behavior: none; }
 /* Inside text embeds, display-math is centered on its own line. Just zero out the
    outer margin so there's no extra space above/below. */
 .embed.text-embed .katex-display { margin: 0 !important; }
+.embed.text-embed.text-preview { pointer-events: none !important; z-index: 3; }
+.embed.text-embed.text-preview::after { border-style: dashed; border-color: rgba(107,140,206,0.75); }
+.tp-toggle { width: 100%; padding: 2px 2px 0; }
 
 /* Confirmation modal */
 .confirm-modal { width: 380px; }
@@ -928,6 +937,7 @@ const state = {
   snapMode: 'app',
   snapAction: 'copy',
   textSize: 36,
+  textPreview: true,
   bgColor: '#ffffff',
   penSize: 6,
   eraserSize: 32,     // size when eraser tool is active
@@ -968,20 +978,25 @@ const embedLayer = document.getElementById('embedLayer');
 const strokeCanvas = document.createElement('canvas');
 const strokeCtx = strokeCanvas.getContext('2d');
 
+function sizeCanvasTo(w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    strokeCanvas.width = canvas.width;
+    strokeCanvas.height = canvas.height;
+  }
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  strokeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  embedLayer.style.width = w + 'px';
+  embedLayer.style.height = h + 'px';
+}
+
 function resizeCanvas() {
   const r = wrap.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = r.width * dpr;
-  canvas.height = r.height * dpr;
-  canvas.style.width = r.width + 'px';
-  canvas.style.height = r.height + 'px';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // Match offscreen stroke canvas to main canvas size (in device pixels)
-  strokeCanvas.width = canvas.width;
-  strokeCanvas.height = canvas.height;
-  strokeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  embedLayer.style.width = r.width + 'px';
-  embedLayer.style.height = r.height + 'px';
+  sizeCanvasTo(r.width, r.height);
   render();
 }
 window.addEventListener('resize', resizeCanvas);
@@ -2144,6 +2159,29 @@ function strokeBounds(s) {
   const pad = (s.width || 0) / 2;
   return { x: minX - pad, y: minY - pad, w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad };
 }
+function segTouchesBox(ax, ay, bx, by, x0, y0, x1, y1) {
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dy = by - ay;
+  const clip = (p, q) => {
+    if (p === 0) return q >= 0;
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else { if (r < t0) return false; if (r < t1) t1 = r; }
+    return true;
+  };
+  return clip(-dx, ax - x0) && clip(dx, x1 - ax) && clip(-dy, ay - y0) && clip(dy, y1 - ay);
+}
+
+function inkTouchesRect(s, b) {
+  if (s.kind || !s.points || !s.points.length) return true;
+  const r = (s.width || 0) / 2;
+  const x0 = b.x - r, y0 = b.y - r, x1 = b.x + b.w + r, y1 = b.y + b.h + r;
+  const p = s.points;
+  if (p.length === 1) return p[0].x >= x0 && p[0].x <= x1 && p[0].y >= y0 && p[0].y <= y1;
+  for (let i = 1; i < p.length; i++) if (segTouchesBox(p[i - 1].x, p[i - 1].y, p[i].x, p[i].y, x0, y0, x1, y1)) return true;
+  return false;
+}
+
 function rectsIntersect(a, b) {
   return !(a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y);
 }
@@ -2181,7 +2219,7 @@ function liftSelection(only, onlyEmbeds) {
   const bounds = all.map(strokeBounds);
   const picked = new Set();
   all.forEach((s, i) => {
-    if (only ? only.includes(s) : (s.mode !== 'eraser' && rectsIntersect(b, bounds[i]))) picked.add(i);
+    if (only ? only.includes(s) : (s.mode !== 'eraser' && rectsIntersect(b, bounds[i]) && inkTouchesRect(s, b))) picked.add(i);
   });
   // Pick embeds whose center falls inside the drag rect
   const remEmbeds = [];
@@ -2763,6 +2801,7 @@ function enterTextEditMode(em, isNew) {
   // rendered LaTeX to source can expand the text width.
   fitTextEmbedToContent(em);
   render();
+  scheduleTextPreview(em);
   // Defer focus and caret placement until after the current click event cycle finishes,
   // otherwise the pointerup that follows pointerdown can steal focus back.
   setTimeout(() => {
@@ -2777,9 +2816,11 @@ function enterTextEditMode(em, isNew) {
   // No live LaTeX rendering — the user sees their raw source while editing and only gets
   // the rendered math when they exit the textbox (blur, Escape, or Cmd/Ctrl+Enter).
   const onInput = () => {
+    if (!em.el.textContent && !em.el.querySelector('img, .katex')) em.el.innerHTML = '';
     em.data.text = readRawSourceFromEl(em.el);
     fitTextEmbedToContent(em);
     render();
+    scheduleTextPreview(em);
   };
   let done = false;
   let inserting = false;
@@ -2884,6 +2925,7 @@ function readRawSourceFromEl(root) {
 }
 
 function exitTextEditMode(em, wasNew) {
+  hideTextPreview();
   em._editing = false;
   em._newEdit = false;
   em.el.classList.remove('editing');
@@ -2989,6 +3031,54 @@ function fitTextEmbedToContent(em) {
   refitWhenFontsReady(em);
 }
 
+let textPreviewEl = null, textPreview = null, textPreviewTimer = 0;
+
+function scheduleTextPreview(em) {
+  clearTimeout(textPreviewTimer);
+  textPreviewTimer = setTimeout(() => updateTextPreview(em), 120);
+}
+
+function hideTextPreview() {
+  clearTimeout(textPreviewTimer);
+  textPreview = null;
+  if (textPreviewEl) textPreviewEl.style.display = 'none';
+}
+
+function updateTextPreview(em) {
+  if (!state.textPreview || !em || !em._editing || !em.el.isConnected) { hideTextPreview(); return; }
+  const src = readRawSourceFromEl(em.el);
+  if (!/\$|\\\(|\\\[/.test(src) || !plainText(src).trim()) { hideTextPreview(); return; }
+  if (!textPreviewEl) {
+    textPreviewEl = document.createElement('div');
+    textPreviewEl.className = 'embed text-embed text-preview';
+    textPreviewEl.setAttribute('aria-hidden', 'true');
+    embedLayer.appendChild(textPreviewEl);
+  }
+  const el = textPreviewEl;
+  el.style.display = '';
+  el.style.color = em.el.style.color;
+  el.style.background = /^#[0-9a-f]{6}$/i.test(state.bgColor) ? state.bgColor + 'eb' : '';
+  el.innerHTML = textToHTML(src, true);
+  renderTextMath(el);
+  const fake = { el, type: 'text', data: { ...em.data, text: src }, x: em.x, y: em.y, w: em.data.maxW || em.w, h: em.h, rotation: 0, _fontRefit: true };
+  fitTextEmbedToContent(fake);
+  textPreview = { em, fake };
+  placeTextPreview();
+}
+
+function placeTextPreview() {
+  if (!textPreview) return;
+  const { em, fake } = textPreview;
+  if (!em._editing || !em.el.isConnected) { hideTextPreview(); return; }
+  const rot = em.rotation || 0, rad = rot * Math.PI / 180;
+  const ox = fake.w / 2 - em.w / 2, oy = em.h / 2 + 8 / state.view.scale + fake.h / 2;
+  const cx = em.x + em.w / 2 + Math.cos(rad) * ox - Math.sin(rad) * oy, cy = em.y + em.h / 2 + Math.sin(rad) * ox + Math.cos(rad) * oy;
+  fake.rotation = rot;
+  fake.x = cx - fake.w / 2;
+  fake.y = cy - fake.h / 2;
+  updateEmbedTransform(fake, false);
+}
+
 function refitWhenFontsReady(em) {
   if (!document.fonts || document.fonts.status === 'loaded' || em._fontRefit) return;
   em._fontRefit = true;
@@ -3001,6 +3091,7 @@ function refitWhenFontsReady(em) {
 }
 
 function positionEmbeds() {
+  placeTextPreview();
   for (const layer of state.layers) {
     for (const em of layer.embeds) {
       em.el.style.display = layer.visible ? '' : 'none';
@@ -3574,6 +3665,7 @@ function syncTextPop() {
   const aa = document.getElementById('textAa');
   aa.style.color = state.textColor;
   aa.style.fontSize = Math.max(8, Math.min(20, state.textSize * 0.55)) + 'px';
+  document.getElementById('textPreviewToggle').checked = state.textPreview;
 }
 
 function openTextPop() {
@@ -3632,6 +3724,13 @@ function setTextSize(v) {
   const slider = document.getElementById('textSize');
   slider.addEventListener('input', (e) => setTextSize(TEXT_STEPS[+e.target.value]));
   document.getElementById('textResetBtn').addEventListener('click', () => setTextSize(36));
+  document.getElementById('textPreviewToggle').addEventListener('change', (e) => {
+    state.textPreview = e.target.checked;
+    try { localStorage.setItem('chiplot-text-preview', state.textPreview ? '1' : '0'); } catch (_) {}
+    const ed = state.layers.flatMap(l => l.embeds).concat(state.selection ? state.selection.embeds : []).find(em => em._editing);
+    updateTextPreview(ed || null);
+  });
+  try { state.textPreview = localStorage.getItem('chiplot-text-preview') !== '0'; } catch (_) {}
   const btn = document.querySelector('.tool[data-tool="text"]');
   btn.addEventListener('contextmenu', (e) => {
     e.preventDefault();
@@ -5184,6 +5283,11 @@ function setSideWidth(w, save) {
 
 let sideHidden = false;
 let sideAnim = 0;
+let sideShift = 0;
+function setWrapShift(px) {
+  sideShift = px;
+  wrap.style.setProperty('--side-shift', px + 'px');
+}
 function setSideHidden(hidden, save) {
   sideHidden = hidden;
   const area = document.querySelector('.work-area');
@@ -5196,40 +5300,45 @@ function setSideHidden(hidden, save) {
   if (!save) {
     area.classList.toggle('side-hidden', hidden);
     panel.style.marginLeft = '';
+    setWrapShift(0);
     resizeCanvas();
     return;
   }
   try { if (hidden) localStorage.setItem('chiplot-side-hidden', '1'); else localStorage.removeItem('chiplot-side-hidden'); } catch (_) {}
-  const shift = (m) => {
-    const before = wrap.getBoundingClientRect().left;
-    panel.style.marginLeft = m;
-    state.view.x += (wrap.getBoundingClientRect().left - before) / state.view.scale;
-    resizeCanvas();
-  };
+  const k = state.view.scale;
+  const origin0 = wrap.getBoundingClientRect().left + sideShift;
   if (!hidden && area.classList.contains('side-hidden')) {
-    const before = wrap.getBoundingClientRect().left;
     area.classList.remove('side-hidden');
     panel.style.marginLeft = -panel.offsetWidth + 'px';
-    state.view.x += (wrap.getBoundingClientRect().left - before) / state.view.scale;
   }
   const W = panel.offsetWidth;
   const from = parseFloat(panel.style.marginLeft) || 0;
   const to = hidden ? -W : 0;
+  panel.style.marginLeft = -W + 'px';
+  const big = wrap.getBoundingClientRect();
+  panel.style.marginLeft = from + 'px';
+  const left0 = wrap.getBoundingClientRect().left;
+  sizeCanvasTo(big.width, big.height);
+  state.view.x += (big.left - origin0) / k;
+  setWrapShift(big.left - left0);
+  render();
   const dur = 240 * Math.abs(to - from) / Math.max(1, W);
   const t0 = performance.now();
   const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const step = (now) => {
     if (token !== sideAnim) return;
     const t = dur ? Math.min(1, (now - t0) / dur) : 1;
-    shift((from + (to - from) * ease(t)) + 'px');
+    const m = from + (to - from) * ease(t);
+    panel.style.marginLeft = m + 'px';
+    setWrapShift(big.left - (left0 + (m - from)));
+    if (dz) syncDesmosOverlays();
     if (t < 1) { requestAnimationFrame(step); return; }
-    if (hidden) {
-      const before = wrap.getBoundingClientRect().left;
-      area.classList.add('side-hidden');
-      panel.style.marginLeft = '';
-      state.view.x += (wrap.getBoundingClientRect().left - before) / state.view.scale;
-      resizeCanvas();
-    } else panel.style.marginLeft = '';
+    if (hidden) area.classList.add('side-hidden');
+    panel.style.marginLeft = '';
+    const fin = wrap.getBoundingClientRect().left;
+    setWrapShift(0);
+    state.view.x += (fin - big.left) / k;
+    resizeCanvas();
   };
   requestAnimationFrame(step);
 }
