@@ -15,10 +15,10 @@ body { font-family: system-ui, -apple-system, sans-serif; }
   <!-- Top toolbar -->
   <div class="topbar">
     <button class="side-toggle" id="sideToggleBtn" title="Hide side panel"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7.5 3.5 V16.5"/><path class="side-toggle-fill" d="M3.2 4.2 H7.5 V15.8 H3.2 Z" fill="currentColor" stroke="none" opacity="0.35"/></svg></button>
-    <div class="brand">
+    <a class="brand" id="brandLink" href="./" title="χplot home">
       <span class="brand-mark">χ</span>
       <span class="brand-name">plot</span>
-    </div>
+    </a>
     <div class="tool-cluster" id="toolCluster">
       <button class="tool" data-tool="pen" title="Pen">
         <svg viewBox="0 0 20 20" width="16" height="16"><path d="M3 17 L13 7 L15 9 L5 19 Z M14 6 L16 4 L18 6 L16 8 Z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
@@ -70,6 +70,9 @@ body { font-family: system-ui, -apple-system, sans-serif; }
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 4v11"/><path d="M7 10.5 12 15.5l5-5"/><path d="M4 17v1.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V17"/>
         </svg>
+      </button>
+      <button class="ctrl-btn icon-only" id="sessionBtn" title="Live session">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M15.5 5.2a3.2 3.2 0 0 1 0 5.6"/><path d="M17.5 14.4c2 .7 3.5 2.6 3.5 5.1"/></svg>
       </button>
       <button class="ctrl-btn icon-only" id="copyImgBtn" title="Snapshot">
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -224,6 +227,11 @@ body { font-family: system-ui, -apple-system, sans-serif; }
       </button>
     </div>
   </div>
+  <div class="tool-pop" id="sessionPop">
+    <div class="sp-head">Live session</div>
+    <div class="ss-body" id="sessionBody"></div>
+  </div>
+  <div class="collab-note" id="collabNote"></div>
   <div class="tool-pop" id="snapPop">
     <div class="sp-head">Capture</div>
     <div class="snap-row" data-key="mode">
@@ -337,7 +345,9 @@ input, textarea, [contenteditable="true"], .embed.editing {
   padding: 10px 16px; background: var(--chrome-bg);
   border-bottom: 1px solid var(--chrome-line); flex-wrap: nowrap; min-width: 0;
 }
-.brand { display: flex; align-items: center; gap: 6px; }
+.brand { display: flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; cursor: pointer; border-radius: 4px; }
+.brand:hover .brand-name { color: var(--chrome-text); }
+.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; }
 .brand-mark { font-family: var(--serif); font-size: 22px; font-weight: 500; font-style: italic; color: var(--accent); line-height: 1; transform: translateY(-5px); }
 .brand-name { font-family: var(--serif); font-size: 14px; letter-spacing: 0.02em; color: var(--chrome-text-soft); font-weight: 500; }
 
@@ -410,6 +420,26 @@ input, textarea, [contenteditable="true"], .embed.editing {
 .tp-chip.on { color: var(--accent); background: var(--accent-soft); border: 1px solid rgba(107,140,206,0.3); }
 .tp-chip.off { color: var(--chrome-text-soft); text-decoration: line-through; border: 1px solid var(--chrome-line-strong); opacity: 0.7; }
 #snapPop { width: 212px; gap: 8px; }
+#sessionPop { width: 248px; gap: 8px; }
+.ss-body { display: flex; flex-direction: column; gap: 8px; }
+.ss-body .tp-btn { flex: none; }
+.ss-text { margin: 0; padding: 0 2px; font-family: var(--serif); font-size: 13px; line-height: 1.45; color: var(--chrome-text-soft); }
+.ss-err { color: var(--chrome-text); }
+.ss-link { display: flex; gap: 6px; }
+.ss-link input { flex: 1; min-width: 0; height: 26px; box-sizing: border-box; padding: 0 8px; font-family: var(--mono); font-size: 11px; color: var(--chrome-text); background: rgba(255,255,255,0.03); border: 1px solid var(--chrome-line-strong); border-radius: 5px; outline: none; }
+.ss-link input:focus { border-color: var(--accent); }
+.ss-link .tp-btn { flex: none; }
+.ss-status { display: flex; align-items: center; gap: 8px; padding: 0 2px; font-family: var(--mono); font-size: 11px; color: var(--chrome-text-soft); }
+.ss-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--chrome-line-strong); flex: none; }
+.ss-status i.on { background: #4caf7a; box-shadow: 0 0 0 3px rgba(76,175,122,0.18); }
+.tp-btn.ss-primary { color: #0d0e11; background: var(--accent); border-color: var(--accent); }
+.tp-btn.ss-primary:hover { background: #82a0d8; border-color: #82a0d8; color: #0d0e11; }
+.tp-btn.ss-end:hover { color: var(--warn); border-color: var(--warn); background: rgba(166,74,58,0.12); }
+.collab-note { position: fixed; left: 50%; top: 64px; z-index: 1300; transform: translate(-50%, -6px); padding: 6px 12px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em; color: var(--chrome-text); background: var(--chrome-bg); border: 1px solid var(--chrome-line-strong); border-radius: 6px; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity var(--t-fast), transform var(--t-fast); }
+.collab-note.on { opacity: 1; transform: translate(-50%, 0); }
+.collab-cursor { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; will-change: transform; transition: transform 80ms linear; }
+.collab-cursor svg { display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.25)); }
+.collab-cursor span { position: absolute; left: 13px; top: 15px; padding: 1px 6px; font-family: var(--mono); font-size: 10px; line-height: 15px; color: #fff; background: var(--cc); border-radius: 4px; white-space: nowrap; }
 #snapPop .sp-head { padding: 0 2px; }
 #snapPop .sp-head:not(:first-child) { margin-top: 2px; }
 .snap-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
@@ -956,8 +986,12 @@ function eventScreenCoords(e) { const r = wrap.getBoundingClientRect(); return {
    ========================================================================= */
 let nextLayerId = 1;
 let nextGraphId = 1;
+let idTag = '';
+let savedView = {};
+let saveDbP = null, saveTimer = 0, saveReady = false;
+const collab = { role: null, status: 'idle', live: false, peer: null, conns: [], hostId: '', shadow: null, idx: null, bg: null, uidN: 0, queue: [], parts: new Map(), cursors: new Map(), guestN: 0, curAt: 0, note: 0, error: '' };
 function makeLayer(name) {
-  const id = 'L' + (nextLayerId++);
+  const id = 'L' + (nextLayerId++) + idTag;
   if (!name) {
     let n = 0;
     for (const l of state.layers) { const m = /^Layer (\d+)$/.exec(l.name); if (m) n = Math.max(n, +m[1]); }
@@ -1110,6 +1144,7 @@ function renderLayerList() {
       vis.dataset.tip = layer.visible ? 'Hide layer' : 'Show layer';
       setIcon();
       render();
+      boardChanged();
       pushHistory(layer.visible ? 'Show layer' : 'Hide layer');
     };
     vis.draggable = false;
@@ -1456,6 +1491,8 @@ function render() {
   drawImageHover();
   drawEraserCursor();
   positionEmbeds();
+  collabPlaceCursors();
+  if (state.view.x !== savedView.x || state.view.y !== savedView.y || state.view.scale !== savedView.scale) { savedView = { ...state.view }; scheduleSave(); }
   syncDesmosOverlays();
   // Update the zoom readout unless the user is actively editing it (so their in-progress
   // typing isn't wiped by a render triggered mid-edit).
@@ -2036,12 +2073,12 @@ function discardDoubleClickTap() {
 
 function cloneStroke(s) {
   if (s.kind === 'shape') {
-    return { kind: 'shape', type: s.type, pts: s.pts.map(q => ({ x: q.x, y: q.y })), color: s.color, width: s.width, fs: s.fs, opts: { ...s.opts }, names: s.names ? { ...s.names } : undefined };
+    return { kind: 'shape', type: s.type, pts: s.pts.map(q => ({ x: q.x, y: q.y })), color: s.color, width: s.width, fs: s.fs, opts: { ...s.opts }, names: s.names ? { ...s.names } : undefined, uid: s.uid };
   }
   if (s.kind === 'image') {
-    return { kind: 'image', x: s.x, y: s.y, w: s.w, h: s.h, rot: s.rot || 0, src: s.src, opacity: s.opacity, desmos: s.desmos };
+    return { kind: 'image', x: s.x, y: s.y, w: s.w, h: s.h, rot: s.rot || 0, src: s.src, opacity: s.opacity, desmos: s.desmos, uid: s.uid };
   }
-  return { color: s.color, width: s.width, mode: s.mode, points: s.points.map(p => ({ x: p.x, y: p.y })), graphId: s.graphId, opacity: s.opacity };
+  return { color: s.color, width: s.width, mode: s.mode, points: s.points.map(p => ({ x: p.x, y: p.y })), graphId: s.graphId, opacity: s.opacity, uid: s.uid };
 }
 
 function translateStroke(s, dx, dy) {
@@ -2135,8 +2172,10 @@ function liftSelection(only, onlyEmbeds) {
   // Pick embeds whose center falls inside the drag rect
   const remEmbeds = [];
   const pickedEmbeds = [];
+  const pickedEmbedIdx = [];
   for (const em of layer.embeds) {
     if (only ? (onlyEmbeds || []).includes(em) : rectsIntersect(b, { x: em.x, y: em.y, w: em.w, h: em.h })) {
+      pickedEmbedIdx.push(pickedEmbeds.length + remEmbeds.length);
       pickedEmbeds.push(em);
       em.el && em.el.classList.add('selected');
     } else remEmbeds.push(em);
@@ -2186,6 +2225,7 @@ function liftSelection(only, onlyEmbeds) {
   for (const s of initialPicked) sel.strokes.push(s);
   sel.strokeIdx = idx;
   for (const em of pickedEmbeds) sel.embeds.push(em);
+  sel.embedIdx = pickedEmbedIdx;
   layer.strokes = all.filter((_, i) => !picked.has(i));
   sel.lifted = true;
   sel._origCx = sel.bbox.x + sel.bbox.w/2;
@@ -2383,8 +2423,8 @@ function commitSelection() {
       em.data.size *= sc;
       if (em.data.maxW) em.data.maxW *= sc;
     }
-    layer.embeds.push(em);
   }
+  layer.embeds = reinsertStrokes(layer.embeds, sel.embeds, sel.embedIdx);
   // Detect if anything actually changed (movement, rotation, scale)
   const moved = (sel.bbox.x + sel.bbox.w/2) !== sel._origCx || (sel.bbox.y + sel.bbox.h/2) !== sel._origCy;
   const transformed = (sel.rotation || 0) !== 0 || (sel.scale || 1) !== 1;
@@ -2400,7 +2440,8 @@ function cancelSelection() {
     const layer = state.layers.find(l => l.id === sel.layerId);
     if (layer) {
       layer.strokes = reinsertStrokes(layer.strokes, sel.strokes, sel.strokeIdx);
-      for (const em of sel.embeds) { em.el && em.el.classList.remove('selected'); layer.embeds.push(em); }
+      for (const em of sel.embeds) em.el && em.el.classList.remove('selected');
+      layer.embeds = reinsertStrokes(layer.embeds, sel.embeds, sel.embedIdx);
     }
   }
   state.selection = null;
@@ -2524,7 +2565,7 @@ function createEmbedFromData(type, data, x, y, w, h) {
     renderTextMath(el);
   }
   embedLayer.appendChild(el);
-  const em = { id: 'E' + (nextEmbedId++), type, data, x, y, w, h, el, rotation: 0 };
+  const em = { id: 'E' + (nextEmbedId++) + idTag, type, data, x, y, w, h, el, rotation: 0 };
   el.dataset.embedId = em.id;
   if (type === 'text') fitTextEmbedToContent(em);
 
@@ -2591,6 +2632,7 @@ function attachEmbedDrag(em) {
       rotation: 0, scale: 1, lifted: true,
     };
     sel._origCx = em.x + em.w/2; sel._origCy = em.y + em.h/2;
+    sel.embedIdx = [layer.embeds.indexOf(em)];
     layer.embeds = layer.embeds.filter(e => e !== em);
     em.el.classList.add('selected');
     state.selection = sel;
@@ -3207,7 +3249,7 @@ function snapshotState() {
     const L = layers.find(l => l.id === sel.layerId);
     if (L) {
       L.strokes = reinsertStrokes(L.strokes, sel.strokes.map(cloneStroke), sel.strokeIdx);
-      L.embeds.push(...sel.embeds.map(em => ({ id: em.id, type: em.type, x: em.x, y: em.y, w: em.w, h: em.h, rotation: em.rotation || 0, data: { ...em.data } })));
+      L.embeds = reinsertStrokes(L.embeds, sel.embeds.map(em => ({ id: em.id, type: em.type, x: em.x, y: em.y, w: em.w, h: em.h, rotation: em.rotation || 0, data: { ...em.data } })), sel.embedIdx);
     }
   }
   return {
@@ -3288,6 +3330,7 @@ function pushHistory(label) {
   state.historyIndex = state.history.length - 1;
   renderHistoryPanel();
   syncUndoRedoButtons();
+  boardChanged();
 }
 
 function undo() {
@@ -3296,6 +3339,7 @@ function undo() {
   restoreSnapshot(state.history[state.historyIndex].snapshot);
   renderHistoryPanel();
   syncUndoRedoButtons();
+  boardChanged();
 }
 
 function redo() {
@@ -3304,6 +3348,7 @@ function redo() {
   restoreSnapshot(state.history[state.historyIndex].snapshot);
   renderHistoryPanel();
   syncUndoRedoButtons();
+  boardChanged();
 }
 
 function jumpToHistory(idx) {
@@ -3312,6 +3357,7 @@ function jumpToHistory(idx) {
   restoreSnapshot(state.history[idx].snapshot);
   renderHistoryPanel();
   syncUndoRedoButtons();
+  boardChanged();
 }
 
 function syncUndoRedoButtons() {
@@ -3602,6 +3648,7 @@ document.getElementById('bgColor').addEventListener('input', e => {
   _bgColorRafPending = true;
   requestAnimationFrame(() => { _bgColorRafPending = false; render(); });
 });
+document.getElementById('bgColor').addEventListener('change', () => boardChanged());
 document.getElementById('sizeResetBtn').addEventListener('click', () => {
   const t = toolPopFor || (state.tool === 'eraser' ? 'eraser' : 'pen');
   setToolSize(t, SIZE_DEFAULTS[t]);
@@ -4949,7 +4996,7 @@ document.addEventListener('keydown', (e) => {
 
 let dzSwallowClick = false;
 function dzOwnsTarget(t) {
-  return !!(t && t.closest && t.closest('.dz-inplace, .dz-floatbar, .dz-panel, #copyImgBtn, #snapPop, [class^="dcg-"], [class*=" dcg-"]'));
+  return !!(t && t.closest && t.closest('.dz-inplace, .dz-floatbar, .dz-panel, #copyImgBtn, #snapPop, #sessionBtn, #sessionPop, #collabNote, [class^="dcg-"], [class*=" dcg-"]'));
 }
 document.addEventListener('pointerdown', (e) => {
   if (!dz || dzOwnsTarget(e.target)) return;
@@ -6588,4 +6635,623 @@ function init() {
   pushHistory('Start');
 }
 init();
+
+/* =========================================================================
+   LIVE SESSION
+   ========================================================================= */
+const PEERJS_SRC = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+const COLLAB_CHUNK = 15000;
+let peerLoading = null;
+
+function loadPeerJs() {
+  if (window.Peer) return Promise.resolve(window.Peer);
+  if (!peerLoading) {
+    peerLoading = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = PEERJS_SRC;
+      sc.onload = () => window.Peer ? resolve(window.Peer) : reject(new Error('load'));
+      sc.onerror = () => { peerLoading = null; sc.remove(); reject(new Error('load')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return peerLoading;
+}
+
+function collabRand(n) {
+  const a = 'abcdefghijkmnpqrstuvwxyz23456789';
+  let out = '';
+  const r = crypto.getRandomValues(new Uint8Array(n));
+  for (const v of r) out += a[v % a.length];
+  return out;
+}
+
+function collabUid() { return 'S' + (++collab.uidN).toString(36) + idTag; }
+
+function strokeSig(s) {
+  return JSON.stringify(s, (k, v) => (k === 'src' || k === 'uid' || k[0] === '_') ? undefined : v);
+}
+
+function ensureUids() {
+  const seen = new Set();
+  const fix = (s) => { if (!s.uid || seen.has(s.uid)) s.uid = collabUid(); seen.add(s.uid); };
+  for (const l of state.layers) l.strokes.forEach(fix);
+  if (state.selection) state.selection.strokes.forEach(fix);
+}
+
+function collabSeedUids() {
+  ensureUids();
+  const bySig = new Map();
+  const live = state.layers.flatMap(l => l.strokes).concat(state.selection ? state.selection.strokes : []);
+  for (const s of live) {
+    const k = strokeSig(cloneStroke(s)) + '|' + (s.src || '').length;
+    if (!bySig.has(k)) bySig.set(k, []);
+    bySig.get(k).push(s.uid);
+  }
+  for (const h of state.history) {
+    const used = new Set();
+    for (const l of h.snapshot.layers) for (const s of l.strokes) {
+      if (s.uid && !used.has(s.uid)) { used.add(s.uid); continue; }
+      const c = bySig.get(strokeSig(s) + '|' + (s.src || '').length);
+      s.uid = (c && c.find(u => !used.has(u))) || collabUid();
+      used.add(s.uid);
+    }
+  }
+}
+
+function collabIndex(snap) {
+  const layers = new Map();
+  for (const l of snap.layers) {
+    const items = new Map(), ems = new Map();
+    for (const s of l.strokes) items.set(s.uid, { sig: strokeSig(s), src: s.src, s });
+    for (const e of l.embeds) ems.set(e.id, { sig: JSON.stringify(e), e });
+    layers.set(l.id, { meta: JSON.stringify([l.name, l.visible, !!l.obj]), order: l.strokes.map(s => s.uid), eorder: l.embeds.map(e => e.id), items, ems, l });
+  }
+  return { order: snap.layers.map(l => l.id), layers };
+}
+
+function collabDiff(a, b) {
+  const d = { order: null, add: [], del: [], meta: [], L: {} };
+  let any = false;
+  if (a.order.join('\n') !== b.order.join('\n')) { d.order = b.order; any = true; }
+  for (const [id, lb] of b.layers) {
+    const la = a.layers.get(id);
+    if (!la) { d.add.push(lb.l); any = true; continue; }
+    if (la.meta !== lb.meta) { d.meta.push({ id, name: lb.l.name, visible: lb.l.visible, obj: !!lb.l.obj }); any = true; }
+    const ld = { set: [], del: [], order: null, eset: [], edel: [], eorder: null };
+    for (const [u, x] of lb.items) { const y = la.items.get(u); if (!y || y.sig !== x.sig || y.src !== x.src) ld.set.push(x.s); }
+    for (const u of la.items.keys()) if (!lb.items.has(u)) ld.del.push(u);
+    if (ld.set.length || ld.del.length || la.order.join('\n') !== lb.order.join('\n')) ld.order = lb.order;
+    for (const [u, x] of lb.ems) { const y = la.ems.get(u); if (!y || y.sig !== x.sig) ld.eset.push(x.e); }
+    for (const u of la.ems.keys()) if (!lb.ems.has(u)) ld.edel.push(u);
+    if (ld.eset.length || ld.edel.length || la.eorder.join('\n') !== lb.eorder.join('\n')) ld.eorder = lb.eorder;
+    if (ld.order || ld.eorder) { d.L[id] = ld; any = true; }
+  }
+  for (const id of a.layers.keys()) if (!b.layers.has(id)) { d.del.push(id); any = true; }
+  return any ? d : null;
+}
+
+function mergeOrder(remote, local, known) {
+  const have = new Set(local);
+  const out = remote.filter(id => have.has(id));
+  const inOut = new Set(out);
+  for (let i = 0; i < local.length; i++) {
+    const id = local[i];
+    if (inOut.has(id)) continue;
+    let j = -1;
+    for (let k = i - 1; k >= 0 && j < 0; k--) j = out.indexOf(local[k]);
+    while (j + 1 < out.length && !known.has(out[j + 1]) && out[j + 1] < id) j++;
+    out.splice(j + 1, 0, id);
+    inOut.add(id);
+  }
+  return out;
+}
+
+function applyItems(arr, set, del, order, key, h) {
+  const delSet = new Set(del);
+  const known = new Set(arr.map(x => x[key]));
+  for (let i = arr.length - 1; i >= 0; i--) if (delSet.has(arr[i][key]) && !h.keep(arr[i])) { h.drop(arr[i]); arr.splice(i, 1); }
+  const pos = new Map(arr.map((x, i) => [x[key], i]));
+  for (const x of set) {
+    if (h.held(x[key])) continue;
+    const i = pos.get(x[key]);
+    if (i == null) { pos.set(x[key], arr.length); arr.push(h.make(x)); }
+    else if (!h.keep(arr[i])) { h.drop(arr[i]); arr[i] = h.make(x); }
+  }
+  if (order) {
+    const byKey = new Map(arr.map(x => [x[key], x]));
+    const next = mergeOrder(order, arr.map(x => x[key]), known).map(k => byKey.get(k));
+    arr.splice(0, arr.length, ...next);
+  }
+}
+
+function collabApplyLayers(layers, d, live) {
+  const sel = live && state.selection;
+  const heldS = new Set(sel ? sel.strokes.map(s => s.uid) : []);
+  const heldE = new Set(sel ? sel.embeds.map(e => e.id) : []);
+  const hs = {
+    keep: s => live && (heldS.has(s.uid) || (dz && dz.s === s) || (state.shapeEdit && state.shapeEdit.s === s)),
+    held: u => heldS.has(u),
+    make: x => live ? cloneStroke(x) : x,
+    drop: () => {},
+  };
+  const he = {
+    keep: e => live && (heldE.has(e.id) || (e.el && e.el.classList.contains('editing'))),
+    held: id => heldE.has(id),
+    make: x => {
+      if (!live) return x;
+      const em = createEmbedFromData(x.type, { ...x.data }, x.x, x.y, x.w, x.h);
+      em.id = x.id;
+      em.rotation = x.rotation || 0;
+      em.el.dataset.embedId = em.id;
+      return em;
+    },
+    drop: e => { if (live && e.el) e.el.remove(); },
+  };
+  const protectedLayer = (l) => live && (l.strokes.some(hs.keep) || l.embeds.some(he.keep) || (sel && sel.layerId === l.id));
+  const knownL = new Set(layers.map(l => l.id));
+  const gone = new Set(d.del);
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const l = layers[i];
+    if (!gone.has(l.id) || protectedLayer(l)) continue;
+    for (const e of l.embeds) he.drop(e);
+    layers.splice(i, 1);
+  }
+  for (const a of d.add) {
+    if (layers.some(l => l.id === a.id)) continue;
+    layers.push({ id: a.id, name: a.name, visible: a.visible, obj: !!a.obj, strokes: a.strokes.map(hs.make), embeds: a.embeds.map(he.make) });
+  }
+  for (const m of d.meta) {
+    const l = layers.find(x => x.id === m.id);
+    if (l) { l.name = m.name; l.visible = m.visible; l.obj = m.obj; }
+  }
+  for (const id in d.L) {
+    const l = layers.find(x => x.id === id);
+    if (!l) continue;
+    const ld = d.L[id];
+    applyItems(l.strokes, ld.set, ld.del, ld.order, 'uid', hs);
+    applyItems(l.embeds, ld.eset, ld.edel, ld.eorder, 'id', he);
+  }
+  if (d.order) {
+    const byId = new Map(layers.map(l => [l.id, l]));
+    const next = mergeOrder(d.order, layers.map(l => l.id), knownL).map(id => byId.get(id));
+    layers.splice(0, layers.length, ...next);
+  }
+}
+
+function collabSync() {
+  if (!collab.live) return;
+  ensureUids();
+  const snap = snapshotState();
+  const idx = collabIndex(snap);
+  const d = collabDiff(collab.idx, idx);
+  collab.shadow = snap;
+  collab.idx = idx;
+  const bg = state.bgColor !== collab.bg ? state.bgColor : null;
+  collab.bg = state.bgColor;
+  if (d || bg) collabBroadcast({ t: 'diff', d, bg }, null);
+}
+
+function collabReceiveDiff(msg) {
+  if (gestureActive()) { collab.queue.push(msg); return; }
+  if (msg.d) {
+    collabApplyLayers(state.layers, msg.d, true);
+    if (!state.layers.find(l => l.id === state.activeLayerId)) state.activeLayerId = state.layers.length ? state.layers[state.layers.length - 1].id : null;
+    collabApplyLayers(collab.shadow.layers, msg.d, false);
+    collab.idx = collabIndex(collab.shadow);
+    for (const h of state.history) collabApplyLayers(h.snapshot.layers, msg.d, false);
+  }
+  if (msg.bg && /^#[0-9a-f]{6}$/i.test(msg.bg)) {
+    state.bgColor = collab.bg = msg.bg;
+    document.getElementById('bgColor').value = msg.bg;
+  }
+  const ae = document.activeElement;
+  if (!(ae && ae.classList && ae.classList.contains('layer-name'))) renderLayerList();
+  render();
+  scheduleSave();
+}
+
+setInterval(() => {
+  if (!collab.queue.length || gestureActive()) return;
+  const q = collab.queue.splice(0);
+  for (const m of q) collabReceiveDiff(m);
+}, 60);
+
+function collabSendTo(conn, msg) {
+  if (!conn || !conn.open) return;
+  const s = JSON.stringify(msg);
+  try {
+    if (s.length <= COLLAB_CHUNK) { conn.send(s); return; }
+    const id = collabRand(8), n = Math.ceil(s.length / COLLAB_CHUNK);
+    for (let i = 0; i < n; i++) conn.send(JSON.stringify({ t: 'part', id, i, n, s: s.slice(i * COLLAB_CHUNK, (i + 1) * COLLAB_CHUNK) }));
+  } catch (_) {}
+}
+
+function collabBroadcast(msg, except) {
+  for (const c of collab.conns) if (c !== except && c._ready) collabSendTo(c, msg);
+}
+
+function collabOnData(conn, raw) {
+  let msg;
+  try { msg = JSON.parse(raw); } catch (_) { return; }
+  if (msg.t === 'part') {
+    let p = collab.parts.get(msg.id);
+    if (!p) { p = { n: msg.n, got: 0, s: [] }; collab.parts.set(msg.id, p); }
+    if (p.s[msg.i] == null) { p.s[msg.i] = msg.s; p.got++; }
+    if (p.got < p.n) return;
+    collab.parts.delete(msg.id);
+    try { msg = JSON.parse(p.s.join('')); } catch (_) { return; }
+  }
+  collabHandle(conn, msg);
+}
+
+function collabHandle(conn, msg) {
+  if (collab.role === 'host') {
+    if (msg.t === 'hello') {
+      collabSync();
+      conn._ready = true;
+      conn._label = 'Guest' + (collab.guestN > 1 ? ' ' + conn._n : '');
+      collabSendTo(conn, { t: 'board', snapshot: collab.shadow, view: { ...state.view }, bg: state.bgColor });
+      for (const [from, c] of collab.cursors) collabSendTo(conn, { t: 'cur', from, label: c.label, x: c.x, y: c.y });
+      collabNote(conn._label + ' joined');
+      renderSessionPop();
+    } else if (msg.t === 'diff' && conn._ready) {
+      collabReceiveDiff(msg);
+      collabBroadcast(msg, conn);
+    } else if (msg.t === 'cur' && conn._ready) {
+      const m = { t: 'cur', from: conn.peer, label: conn._label, x: msg.x, y: msg.y, off: msg.off };
+      collabShowCursor(m);
+      collabBroadcast(m, conn);
+    }
+    return;
+  }
+  if (msg.t === 'board') collabJoined(msg);
+  else if (msg.t === 'diff' && collab.live) collabReceiveDiff(msg);
+  else if (msg.t === 'cur') collabShowCursor(msg);
+  else if (msg.t === 'end') collabStop('The host ended the session');
+}
+
+function collabJoined(msg) {
+  const data = { app: 'chiplot', version: 1, snapshot: msg.snapshot, view: msg.view, bgColor: msg.bg };
+  try { applyBoard(data, 'Join session', true); } catch (_) { collabStop('Could not open the shared board'); return; }
+  collab.shadow = snapshotState();
+  collab.idx = collabIndex(collab.shadow);
+  collab.bg = state.bgColor;
+  collab.live = true;
+  collab.status = 'guest';
+  closeSessionPop();
+  renderSessionPop();
+  syncSessionBtn();
+  collabNote('Joined the session');
+}
+
+function collabPeerError(err) {
+  const t = err && err.type;
+  if (collab.role === 'guest') {
+    collabStop(t === 'peer-unavailable' ? 'That session isn’t running anymore' : 'Couldn’t connect to the session', true);
+    return;
+  }
+  if (collab.status === 'starting' || t === 'browser-incompatible' || t === 'network' || t === 'server-error' || t === 'unavailable-id') {
+    collabStop(t === 'browser-incompatible' ? 'This browser can’t run live sessions' : 'Couldn’t reach the connection service. Check your internet and try again.', true);
+  }
+}
+
+function collabStartHost() {
+  if (collab.role) return;
+  collab.role = 'host';
+  collab.status = 'starting';
+  collab.error = '';
+  renderSessionPop();
+  loadPeerJs().then(Peer => {
+    if (collab.role !== 'host') return;
+    const id = 'chiplot-' + collabRand(8);
+    const peer = new Peer(id);
+    collab.peer = peer;
+    peer.on('open', () => {
+      if (collab.peer !== peer) return;
+      if (state.selection) commitSelection();
+      idTag = '.' + collabRand(3);
+      collab.hostId = id;
+      collabSeedUids();
+      collab.shadow = snapshotState();
+      collab.idx = collabIndex(collab.shadow);
+      collab.bg = state.bgColor;
+      collab.live = true;
+      collab.status = 'hosting';
+      renderSessionPop();
+      syncSessionBtn();
+    });
+    peer.on('connection', conn => {
+      conn._n = ++collab.guestN;
+      collab.conns.push(conn);
+      conn.on('data', raw => collabOnData(conn, raw));
+      const gone = () => {
+        if (!collab.conns.includes(conn)) return;
+        collab.conns = collab.conns.filter(c => c !== conn);
+        if (conn._ready) {
+          const m = { t: 'cur', from: conn.peer, off: true };
+          collabShowCursor(m);
+          collabBroadcast(m, null);
+          collabNote(conn._label + ' left');
+        }
+        renderSessionPop();
+        syncSessionBtn();
+      };
+      conn.on('close', gone);
+      conn.on('error', gone);
+    });
+    peer.on('disconnected', () => { if (collab.peer === peer && collab.role === 'host') { try { peer.reconnect(); } catch (_) {} } });
+    peer.on('error', collabPeerError);
+  }).catch(() => collabStop('Couldn’t load the live session code. Check your internet and try again.', true));
+}
+
+function collabJoin(code) {
+  if (collab.role) return;
+  collab.role = 'guest';
+  collab.status = 'joining';
+  collab.error = '';
+  renderSessionPop();
+  openSessionPop();
+  loadPeerJs().then(Peer => {
+    if (collab.role !== 'guest') return;
+    idTag = '.' + collabRand(3);
+    const peer = new Peer();
+    collab.peer = peer;
+    peer.on('open', () => {
+      if (collab.peer !== peer) return;
+      const conn = peer.connect('chiplot-' + code, { reliable: true, serialization: 'raw' });
+      collab.conns = [conn];
+      conn._ready = true;
+      conn.on('open', () => collabSendTo(conn, { t: 'hello' }));
+      conn.on('data', raw => collabOnData(conn, raw));
+      conn.on('close', () => { if (collab.role === 'guest') collabStop(collab.live ? 'The session ended' : 'Couldn’t connect to the session', !collab.live); });
+      conn.on('error', () => { if (collab.role === 'guest') collabStop('Lost the connection to the session', !collab.live); });
+    });
+    peer.on('error', collabPeerError);
+  }).catch(() => collabStop('Couldn’t load the live session code. Check your internet and try again.', true));
+}
+
+function collabStop(reason, isError) {
+  const wasHost = collab.role === 'host';
+  if (wasHost) collabBroadcast({ t: 'end' }, null);
+  const peer = collab.peer, conns = collab.conns;
+  collab.conns = [];
+  collab.role = null;
+  collab.live = false;
+  collab.peer = null;
+  collab.queue = [];
+  collab.parts.clear();
+  setTimeout(() => {
+    for (const c of conns) { try { c.close(); } catch (_) {} }
+    if (peer) { try { peer.destroy(); } catch (_) {} }
+  }, wasHost ? 150 : 0);
+  for (const c of collab.cursors.values()) c.el.remove();
+  collab.cursors.clear();
+  collab.guestN = 0;
+  collab.hostId = '';
+  if (/^#join=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  collab.status = isError ? 'error' : 'idle';
+  collab.error = isError ? reason : '';
+  renderSessionPop();
+  syncSessionBtn();
+  if (reason && !isError) collabNote(reason);
+  if (isError && !sessionPopOpen) openSessionPop();
+}
+
+function collabLink() {
+  return location.origin + location.pathname + location.search + '#join=' + collab.hostId.slice(8);
+}
+
+function collabPointer(e) {
+  if (!collab.live) return;
+  const now = performance.now();
+  if (now - collab.curAt < 40) return;
+  collab.curAt = now;
+  const sp = eventScreenCoords(e);
+  const wp = screenToWorld(sp.x, sp.y);
+  const msg = { t: 'cur', x: wp.x, y: wp.y };
+  if (collab.role === 'host') collabBroadcast({ ...msg, from: 'host', label: 'Host' }, null);
+  else collabBroadcast(msg, null);
+}
+
+function collabPointerOff() {
+  if (!collab.live) return;
+  collab.curAt = 0;
+  if (collab.role === 'host') collabBroadcast({ t: 'cur', from: 'host', off: true }, null);
+  else collabBroadcast({ t: 'cur', off: true }, null);
+}
+
+const COLLAB_CURSOR_COLORS = ['#e8752b', '#3d9a6a', '#b0403c', '#523d98'];
+function collabShowCursor(m) {
+  const from = m.from || 'host';
+  let c = collab.cursors.get(from);
+  if (m.off) { if (c) { c.el.remove(); collab.cursors.delete(from); } return; }
+  if (!c) {
+    const el = document.createElement('div');
+    el.className = 'collab-cursor';
+    const color = from === 'host' ? 'var(--accent)' : COLLAB_CURSOR_COLORS[(collab.cursors.size) % COLLAB_CURSOR_COLORS.length];
+    el.style.setProperty('--cc', color);
+    el.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 1.5 L2 13 L5.2 10 L7.6 15 L9.6 14.1 L7.2 9.2 L11.6 9.2 Z" fill="var(--cc)" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/></svg><span></span>';
+    wrap.appendChild(el);
+    c = { el, label: '', x: 0, y: 0 };
+    collab.cursors.set(from, c);
+  }
+  c.x = m.x; c.y = m.y;
+  if (m.label && m.label !== c.label) { c.label = m.label; c.el.querySelector('span').textContent = m.label; }
+  collabPlaceCursor(c);
+}
+
+function collabPlaceCursor(c) {
+  const p = worldToScreen(c.x, c.y);
+  c.el.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)';
+}
+
+function collabPlaceCursors() {
+  if (!collab.cursors.size) return;
+  for (const c of collab.cursors.values()) collabPlaceCursor(c);
+}
+
+wrap.addEventListener('pointermove', collabPointer, { passive: true });
+wrap.addEventListener('pointerleave', collabPointerOff);
+
+function collabNote(text) {
+  const el = document.getElementById('collabNote');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(collab.note);
+  collab.note = setTimeout(() => el.classList.remove('on'), 2600);
+}
+
+const sessionPop = document.getElementById('sessionPop');
+let sessionPopOpen = false;
+
+function syncSessionBtn() {
+  const b = document.getElementById('sessionBtn');
+  b.classList.toggle('active', !!collab.live);
+  const n = collab.role === 'host' ? collab.conns.filter(c => c._ready).length : 0;
+  b.title = collab.role === 'host' ? (n ? 'Live session · ' + n + ' connected' : 'Live session · waiting') : collab.live ? 'Live session · connected' : 'Live session';
+}
+
+function sessionBtnHtml(id, label, cls) {
+  return '<button class="tp-btn' + (cls ? ' ' + cls : '') + '" id="' + id + '" type="button">' + label + '</button>';
+}
+
+function renderSessionPop() {
+  const body = document.getElementById('sessionBody');
+  const st = collab.status;
+  let h = '';
+  if (st === 'idle') {
+    h = '<p class="ss-text">Draw on this board with someone else in real time. Anyone with the link can join and edit.</p>' + sessionBtnHtml('ssStart', 'Start session', 'ss-primary');
+  } else if (st === 'starting') {
+    h = '<p class="ss-text">Starting…</p>';
+  } else if (st === 'joining') {
+    h = '<p class="ss-text">Joining…</p>' + sessionBtnHtml('ssLeave', 'Cancel');
+  } else if (st === 'hosting') {
+    const n = collab.conns.filter(c => c._ready).length;
+    h = '<div class="ss-link"><input id="ssLink" readonly spellcheck="false" value="' + collabLink() + '">' + sessionBtnHtml('ssCopy', 'Copy') + '</div>'
+      + '<div class="ss-status"><i class="' + (n ? 'on' : '') + '"></i>' + (n ? n + (n === 1 ? ' person' : ' people') + ' connected' : 'Waiting for someone to join') + '</div>'
+      + sessionBtnHtml('ssEnd', 'End session', 'ss-end');
+  } else if (st === 'guest') {
+    h = '<div class="ss-status"><i class="on"></i>Connected to the host’s board</div><p class="ss-text">Your changes show up for everyone in the session.</p>' + sessionBtnHtml('ssLeave', 'Leave session', 'ss-end');
+  } else if (st === 'error') {
+    h = '<p class="ss-text ss-err">' + collab.error + '</p>' + sessionBtnHtml('ssOk', 'OK');
+  }
+  body.innerHTML = h;
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+  on('ssStart', collabStartHost);
+  on('ssEnd', () => collabStop('Session ended'));
+  on('ssLeave', () => collabStop(collab.live ? 'You left the session' : ''));
+  on('ssOk', () => { collab.status = 'idle'; collab.error = ''; renderSessionPop(); });
+  on('ssCopy', () => {
+    const inp = document.getElementById('ssLink');
+    const done = () => collabNote('Link copied');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done, () => { inp.select(); document.execCommand('copy'); done(); });
+    else { inp.select(); document.execCommand('copy'); done(); }
+  });
+  const link = document.getElementById('ssLink');
+  if (link) link.addEventListener('focus', () => link.select());
+  if (sessionPopOpen) placeSessionPop();
+}
+
+function placeSessionPop() {
+  const r = document.getElementById('sessionBtn').getBoundingClientRect();
+  const w = sessionPop.offsetWidth || 240;
+  sessionPop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  sessionPop.style.top = (r.bottom + 8) + 'px';
+}
+
+function openSessionPop() {
+  closeSnapPop();
+  renderSessionPop();
+  sessionPop.classList.add('on');
+  sessionPopOpen = true;
+  placeSessionPop();
+}
+
+function closeSessionPop() {
+  sessionPop.classList.remove('on');
+  sessionPopOpen = false;
+  if (collab.status === 'error') { collab.status = 'idle'; collab.error = ''; }
+}
+
+document.getElementById('sessionBtn').addEventListener('click', () => { if (sessionPopOpen) closeSessionPop(); else openSessionPop(); });
+document.addEventListener('pointerdown', (e) => {
+  if (!sessionPopOpen) return;
+  if (sessionPop.contains(e.target) || e.target.closest('#sessionBtn')) return;
+  closeSessionPop();
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (sessionPopOpen && e.key === 'Escape') { closeSessionPop(); e.stopPropagation(); }
+}, true);
+window.addEventListener('resize', () => { if (sessionPopOpen) placeSessionPop(); });
+window.addEventListener('beforeunload', () => { if (collab.role === 'host') collabBroadcast({ t: 'end' }, null); });
+
+function collabCheckHash() {
+  const m = /^#join=([a-z0-9]{4,16})$/.exec(location.hash);
+  if (!m || collab.role) return;
+  const go = () => collabJoin(m[1]);
+  const hasWork = state.layers.some(l => l.strokes.length || l.embeds.length);
+  if (hasWork) showConfirmModal('Join live session?', 'Joining replaces your current board with the shared one. Save your board first if you want to keep it.', go);
+  else go();
+}
+window.addEventListener('hashchange', collabCheckHash);
+
+/* =========================================================================
+   AUTOSAVE
+   ========================================================================= */
+function saveDb() {
+  if (!saveDbP) saveDbP = new Promise((resolve, reject) => {
+    const r = indexedDB.open('chiplot', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('board');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  return saveDbP;
+}
+
+function boardChanged() {
+  collabSync();
+  scheduleSave();
+}
+
+function scheduleSave() {
+  if (!saveReady) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 250);
+}
+
+function saveNow() {
+  clearTimeout(saveTimer);
+  if (!saveReady) return Promise.resolve();
+  let data;
+  try { data = boardData(); } catch (_) { return Promise.resolve(); }
+  return saveDb().then(db => new Promise(resolve => {
+    const tx = db.transaction('board', 'readwrite');
+    tx.objectStore('board').put(data, 'current');
+    tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+  })).catch(() => {});
+}
+
+function restoreSaved() {
+  if (!window.indexedDB) { saveReady = true; return Promise.resolve(); }
+  return saveDb().then(db => new Promise(resolve => {
+    const r = db.transaction('board').objectStore('board').get('current');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => resolve(null);
+  })).then(data => {
+    if (data && state.history.length <= 1) { try { applyBoard(data, 'Start', true); } catch (_) {} }
+  }).catch(() => {}).finally(() => { savedView = { ...state.view }; saveReady = true; });
+}
+
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+window.addEventListener('pagehide', () => saveNow());
+
+document.getElementById('brandLink').addEventListener('click', (e) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault();
+  const go = () => saveNow().then(() => { location.href = document.getElementById('brandLink').href; });
+  if (collab.role) showConfirmModal('Leave live session?', 'Going to the home page ends your live session.', () => { collabStop(''); go(); });
+  else go();
+});
+
+restoreSaved().then(collabCheckHash);
 </script></body></html>
